@@ -1,0 +1,4 @@
+PlayBall.xcodeproj/
+*.xcarchive
+.DS_Store
+build/
