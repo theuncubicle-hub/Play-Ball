@@ -23,6 +23,6 @@ if not g:
     g = r.json()["data"]
 if testers:
     r = S.post(f"{API}/betaGroups/{g['id']}/relationships/betaTesters", json={"data": [{"type": "betaTesters", "id": t["id"]} for t in testers]})
-    print("add testers HTTP", r.status_code, r.text[:300] if r.status_code >= 400 else "")
+    print("add testers HTTP", r.status_code, r.text[:1500].replace("\n", " ") if r.status_code >= 400 else "")
 for b in S.get(f"{API}/builds", params={"filter[app]": pb, "limit": 5}).json()["data"]:
     print("build", b["attributes"]["version"], b["attributes"]["processingState"])
