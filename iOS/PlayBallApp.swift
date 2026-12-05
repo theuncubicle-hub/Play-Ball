@@ -20,12 +20,12 @@ struct HomeView: View {
         NavigationStack {
             Form {
                 Section {
-                    StadiumView(sky: sky, bottomRow: 305)
-                        .frame(height: 380)
+                    GameView(sky: sky)
+                        .frame(height: 400)
                         .clipShape(RoundedRectangle(cornerRadius: 18))
                         .listRowInsets(EdgeInsets())
                 } footer: {
-                    Text("Full game, Derby, Season and Play Ball modes are coming in the next builds.")
+                    Text("Tap the field to take over and swing. Menu, Derby, Season and Play Ball modes come next.")
                 }
 
                 Section("Sky") {

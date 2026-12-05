@@ -1,0 +1,249 @@
+import SwiftUI
+
+/// Draws the game exactly like the demo: same world units, camera, boards,
+/// fireworks, crowd and players.
+struct GameView: View {
+    @State private var engine = GameEngine()
+    var sky: SkyMode
+    var showMeter = true
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+            Canvas { g, size in
+                engine.sky = sky
+                engine.step(to: tl.date)
+                SoundBoard.shared.handle(&engine.events, now: engine.now)
+                Painter(e: engine, size: size, date: tl.date, showMeter: showMeter).draw(&g)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { engine.tap(); SoundBoard.shared.wake() }
+    }
+}
+
+private let hexL: [P] = [P(x: 24, y: 62), P(x: 88, y: 62), P(x: 93, y: 76), P(x: 88, y: 90), P(x: 24, y: 90), P(x: 19, y: 76)]
+private let hexR: [P] = hexL.map { P(x: $0.x + 96, y: $0.y) }
+private func inset(_ h: [P], left: Bool) -> [P] {
+    let mid = left ? 56.0 : 152.0
+    return h.enumerated().map { i, p in
+        P(x: p.x + (i == 2 ? -3 : i == 5 ? 3 : p.x < mid ? 3 : -3), y: p.y + (p.y < 76 ? 3 : p.y > 76 ? -3 : 0))
+    }
+}
+private func poly(_ pts: [P]) -> Path { var p = Path(); p.move(to: CGPoint(x: pts[0].x, y: pts[0].y)); for q in pts.dropFirst() { p.addLine(to: CGPoint(x: q.x, y: q.y)) }; p.closeSubpath(); return p }
+
+private func hex(_ s: String) -> Color {
+    var v: UInt64 = 0; Scanner(string: String(s.dropFirst())).scanHexInt64(&v)
+    return Color(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
+}
+private let nightPal = ["#ffd24a", "#ff5a6a", "#5ad1ff", "#ffffff", "#c9a8ff", "#78ffa0", "#ff9a3c"].map(hex)
+private let dayPal = ["#e6283c", "#ffaa00", "#c81ea0", "#143cc8", "#ff6a00", "#00965a"].map(hex)
+private let gold = hex("#f2c230"), navy = hex("#0d2c5a"), capBlue = hex("#16427e")
+private let road = (body: hex("#b9b9be"), cap: hex("#1a1a1a")), homeU = (body: hex("#fafafa"), cap: hex("#16427e"))
+
+private struct Fan { let x, y: Double; let c: Color; let ph: Double; let arm: Bool }
+private let crowd: [Fan] = {
+    var s: UInt64 = 9
+    func r() -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double((s >> 33) & 0x7fffffff) / Double(0x7fffffff) }
+    let cc = ["#1e50a0", "#ffffff", "#3c3c3c", "#c83c3c", "#f0c8a0", "#e8c46a", "#1e50a0"].map(hex)
+    var out: [Fan] = []
+    for _ in 0..<1300 { let x = r() * 208, y = 102.5 + r() * 9.5; if x > 89 && x < 119 { continue }; out.append(Fan(x: x, y: y, c: cc[Int(r() * 7) % 7], ph: r() * 6.28, arm: r() < 0.35)) }
+    return out
+}()
+
+private struct Painter {
+    let e: GameEngine, size: CGSize, date: Date, showMeter: Bool
+
+    func text(_ g: GraphicsContext, _ s: String, _ x: Double, _ y: Double, maxW: Double, size: Double, weight: Font.Weight = .bold, color: Color = .white, condensed: Bool = true, anchor: UnitPoint = .center) {
+        var f = Font.system(size: size, weight: weight)
+        if condensed { f = f.width(.condensed) }
+        let r = g.resolve(Text(s).font(f).foregroundStyle(color))
+        let m = r.measure(in: CGSize(width: 10000, height: 1000))
+        let k = min(1, maxW / max(1, m.width))
+        var c = g
+        c.translateBy(x: x, y: y); c.scaleBy(x: k, y: k)
+        c.draw(r, at: .zero, anchor: anchor)
+    }
+
+    func player(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, stride st: Double = 0, belt: Color? = nil, bat: Double? = nil) {
+        g.fill(Path(ellipseIn: CGRect(x: x - 3 * sc, y: y + 9.5 * sc, width: 6 * sc, height: 1.6 * sc)), with: .color(.black.opacity(0.28)))
+        var legs = Path()
+        legs.move(to: CGPoint(x: x - 1 * sc, y: y + 5 * sc)); legs.addLine(to: CGPoint(x: x - 1.6 * sc + st, y: y + 10 * sc))
+        legs.move(to: CGPoint(x: x + 1 * sc, y: y + 5 * sc)); legs.addLine(to: CGPoint(x: x + 1.6 * sc - st, y: y + 10 * sc))
+        g.stroke(legs, with: .color(body), style: StrokeStyle(lineWidth: 1.25 * sc, lineCap: .round))
+        let torso = Path(roundedRect: CGRect(x: x - 2.2 * sc, y: y - 1 * sc, width: 4.4 * sc, height: 7 * sc), cornerRadius: 1.2 * sc)
+        g.fill(torso, with: .color(body)); g.stroke(torso, with: .color(.black.opacity(0.25)), lineWidth: 0.3)
+        if let belt { g.fill(Path(CGRect(x: x - 2.2 * sc, y: y + 4 * sc, width: 4.4 * sc, height: 0.7 * sc)), with: .color(belt)) }
+        g.fill(Path(ellipseIn: CGRect(x: x - 1.7 * sc, y: y - 4.4 * sc, width: 3.4 * sc, height: 3.4 * sc)), with: .color(hex("#dcac84")))
+        var capP = Path(); capP.addArc(center: CGPoint(x: x, y: y - 3.3 * sc), radius: 1.9 * sc, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        g.fill(capP, with: .color(cap)); g.fill(Path(CGRect(x: x, y: y - 3.6 * sc, width: 3 * sc, height: 0.75 * sc)), with: .color(cap))
+        if let a = bat {
+            var b = Path(); b.move(to: CGPoint(x: x + 1.5 * sc, y: y + 1 * sc)); b.addLine(to: CGPoint(x: x + 1.5 * sc + cos(a) * 11 * sc, y: y + 1 * sc + sin(a) * 11 * sc))
+            g.stroke(b, with: .color(hex("#c9a06a")), style: StrokeStyle(lineWidth: 1.1 * sc, lineCap: .round))
+        }
+    }
+
+    func draw(_ g: inout GraphicsContext) {
+        let night = e.isNight
+        let cam = e.cam
+        let vh = cam.vw * Double(size.height / size.width)
+        let x0 = clamp(cam.cx - cam.vw / 2, 0, World.W - cam.vw)
+        let y0 = clamp(cam.cy - vh / 2, -World.OY, max(-World.OY, World.H - vh))
+        let k = Double(size.width) / cam.vw
+        g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
+        g.scaleBy(x: k, y: k); g.translateBy(x: -x0, y: -y0)
+
+        g.draw(Image(night ? "FieldNight" : "FieldDay").resizable(), in: CGRect(x: 0, y: -World.OY, width: World.W, height: World.H + World.OY))
+
+        if e.slamT > 0 {
+            let st = Int(e.slamT * 8) % 2
+            for (i, bx) in [36.0, 132.0].enumerated() {
+                let lit = (st + i) % 2 == 0
+                g.fill(Path(CGRect(x: bx, y: 11, width: 40, height: 9)), with: .color(lit ? Color(red: 1, green: 0.98, blue: 0.86, opacity: 0.97) : Color(red: 0.95, green: 0.76, blue: 0.19, opacity: 0.9)))
+                let rad = lit ? 50.0 : 32.0
+                g.fill(Path(ellipseIn: CGRect(x: bx + 20 - rad, y: 15 - rad, width: rad * 2, height: rad * 2)),
+                       with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.98, blue: 0.86, opacity: lit ? 0.75 : 0.5), .clear]), center: CGPoint(x: bx + 20, y: 15), startRadius: 2, endRadius: rad))
+            }
+            if Int(e.slamT * 4) % 2 == 0 { g.fill(Path(CGRect(x: 0, y: -60, width: 208, height: 308)), with: .color(.white.opacity(0.07))) }
+        }
+
+        // Scoreboards
+        let celebrating = e.flash > 0 || e.winShow != nil
+        let on: Bool = {
+            if let w = e.winShow { return Int(w.t * 3) % 2 == 0 }
+            return e.flash > 0 && Int(e.flash * (e.slamT > 0 ? 5 : 3.3)) % 2 == 0
+        }()
+        let cal = Calendar.current
+        let h12 = cal.component(.hour, from: date) % 12 == 0 ? 12 : cal.component(.hour, from: date) % 12
+        let mm = String(format: "%02d", cal.component(.minute, from: date))
+        for (i, h) in [hexL, hexR].enumerated() {
+            let cx = i == 0 ? 56.0 : 152.0
+            if celebrating {
+                if on { g.fill(poly(inset(h, left: i == 0)), with: .color(gold)) }
+                let word = e.winShow != nil ? (i == 1 ? "WINS" : "LA") : e.slamT > 0 ? (i == 1 ? "SLAM" : "GRAND") : (i == 1 ? "RUN" : "HOME")
+                text(g, word, cx, 77, maxW: 62, size: 15, color: on ? navy : .white)
+            } else {
+                text(g, i == 0 ? "\(h12)" : mm, cx, 77.5, maxW: 62, size: 25)
+            }
+        }
+
+        // Wall line score
+        g.fill(Path(CGRect(x: 64, y: 114.5, width: 80, height: 6)), with: .color(navy))
+        let s = e.g
+        let cells = e.slamT > 0 ? ["GRAND SLAM!", "LA \(s.us)", "SF \(s.them)"] : s.final ? ["FINAL", "LA \(s.us)", "SF \(s.them)"] : ["LA \(s.us)", "SF \(s.them)", "BOT \(s.inn)", "\(s.outs) OUT", "\(s.b)-\(s.s)"]
+        let cw = 78.0 / Double(cells.count)
+        for (i, c) in cells.enumerated() {
+            text(g, c, 65 + cw * Double(i) + cw / 2, 117.75, maxW: cw - 2.2, size: 3.4, weight: .semibold, color: (i == 0 && !s.final) ? gold : .white, condensed: false)
+        }
+        // Date on the center pavilion
+        let df = DateFormatter(); df.dateFormat = "EEE"
+        let dm = DateFormatter(); dm.dateFormat = "MMM d"
+        text(g, df.string(from: date).uppercased(), 104, 99, maxW: 22, size: 5.4, weight: .medium, color: .white.opacity(0.92))
+        text(g, dm.string(from: date).uppercased(), 104, 107, maxW: 23, size: 6.6, color: .white.opacity(0.92))
+
+        // Fireworks
+        if e.flashSky > 0 { g.fill(Path(CGRect(x: 0, y: -60, width: 208, height: 180)), with: .color(Color(red: 1, green: 0.94, blue: 0.86, opacity: e.flashSky * 0.5))) }
+        var fw = g
+        if night { fw.blendMode = .plusLighter }
+        let pal = night ? nightPal : dayPal
+        for p in e.parts {
+            if p.shell {
+                var tr = Path(); tr.move(to: CGPoint(x: p.x, y: p.y)); tr.addLine(to: CGPoint(x: p.x - p.vx * 0.05, y: p.y - p.vy * 0.05))
+                fw.stroke(tr, with: .color(Color(red: 1, green: 0.9, blue: 0.7, opacity: 0.9)), style: StrokeStyle(lineWidth: 0.7, lineCap: .round)); continue
+            }
+            let a = max(0, 1 - p.age / p.life), c = pal[p.c % pal.count]
+            if p.smoke && p.age > 0.35 { let r = 1.6 + p.age * 2.2; fw.fill(Path(ellipseIn: CGRect(x: p.x - p.vx * 0.04 - r, y: p.y - p.vy * 0.04 - r, width: r * 2, height: r * 2)), with: .color(Color(red: 0.94, green: 0.94, blue: 0.96, opacity: 0.16 * a))) }
+            let al = night ? a : min(1, a * 1.6)
+            var tr = Path(); tr.move(to: CGPoint(x: p.x - p.vx * 0.07, y: p.y - p.vy * 0.07)); tr.addLine(to: CGPoint(x: p.x, y: p.y))
+            fw.stroke(tr, with: .color(c.opacity(al)), style: StrokeStyle(lineWidth: night ? 1.1 : 1.5, lineCap: .round))
+            if night { fw.fill(Path(ellipseIn: CGRect(x: p.x - 2.6, y: p.y - 2.6, width: 5.2, height: 5.2)), with: .color(c.opacity(a * 0.22))) }
+            let r = night ? 0.75 : 1.2
+            fw.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color((night ? Color.white : c).opacity(al)))
+        }
+
+        // Crowd on its feet
+        if e.crowdT > 0 {
+            let I = min(1, e.crowdT / 1.2)
+            for f in crowd {
+                let off = -abs(sin(e.now * 11 + f.ph)) * 1.1 * I
+                g.fill(Path(CGRect(x: f.x - 0.5, y: f.y - 0.5 + off, width: 1, height: 1)), with: .color(f.c))
+                if f.arm && I > 0.3 { g.fill(Path(CGRect(x: f.x - 0.15, y: f.y - 1.6 + off, width: 0.3, height: 1.1)), with: .color(f.c)) }
+            }
+            if night { for _ in 0..<10 where rnd() < 0.5 { let x = rnd() * 208; if x > 90 && x < 118 { continue }; g.fill(Path(CGRect(x: x, y: 102 + rnd() * 10, width: 0.7, height: 0.7)), with: .color(.white.opacity(0.95))) } }
+        }
+
+        // Players
+        for key in World.fielderKeys {
+            let p = e.fp[key]!; var yy = p.y
+            if key == "cf", let b = e.ball, b.kind == .hr { yy = p.y - min(6, b.t * 4) }
+            player(g, p.x, yy, road.body, road.cap, 0.7, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0)
+        }
+        let pk = (e.ball?.kind == .pitch) ? min(1, e.ball!.t * 6) : 0
+        player(g, 104, 179, road.body, road.cap, 0.95, stride: pk > 0 ? -1.2 : 0)
+        for r in e.runners {
+            var c = g; c.opacity = r.out ? clamp(r.fade) : 1
+            player(c, r.x, r.y - 9, homeU.body, homeU.cap, 0.8, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, belt: capBlue)
+        }
+        if e.batterState == "box" || (e.batterBat > 0 && e.batterBat < 1) {
+            let a = e.batterBat > 0 ? lerp(-2.2, 0.3, ease(e.batterBat)) : -2.2
+            player(g, 93, 221, homeU.body, homeU.cap, 1.15, belt: capBlue, bat: a)
+        }
+        if showMeter { meter(g) }
+        player(g, 104, 236, hex("#2c2c30"), hex("#2c2c30"), 1)
+        if let b = e.ball {
+            let r = b.r
+            if b.h > 1 { g.fill(Path(ellipseIn: CGRect(x: b.x - r, y: b.y - r * 0.5, width: r * 2, height: r)), with: .color(.black.opacity(0.25))) }
+            g.fill(Path(ellipseIn: CGRect(x: b.x - r, y: b.y - b.h - r, width: r * 2, height: r * 2)), with: .color(.white))
+        }
+
+        // Screen-space overlays
+        g.translateBy(x: x0, y: y0); g.scaleBy(x: 1 / k, y: 1 / k)
+        overlays(g)
+    }
+
+    func meter(_ g: GraphicsContext) {
+        guard e.cam.vw >= 200, e.ball?.kind != .hr, e.flash <= 0, e.takeover != nil, !e.g.final else { return }
+        let p = e.upitch, b = e.curB
+        let left = "#\(b.num) \(b.name) · \(b.style) · \(e.g.b)-\(e.g.s)", right = p.map { "\($0.type) \($0.mph)" } ?? "Get ready"
+        let x = 60.0, y = 197.0, w = 88.0, span = p?.span ?? 1
+        g.fill(Path(roundedRect: CGRect(x: x - 4, y: y - 6.5, width: w + 8, height: 15), cornerRadius: 4), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.42)))
+        text(g, left, x, y - 1.2, maxW: w * 0.66, size: 5, weight: .semibold, color: .white.opacity(0.95), condensed: false, anchor: .leading)
+        text(g, right, x + w, y - 1.2, maxW: w * 0.32, size: 5, weight: .semibold, color: gold, condensed: false, anchor: .trailing)
+        g.fill(Path(CGRect(x: x, y: y + 3.6, width: w, height: 2.8)), with: .color(Color(red: 0.23, green: 0.26, blue: 0.34, opacity: 0.85)))
+        if let p {
+            func z(_ t: Double) -> Double { clamp((t - p.t0) / span) }
+            let z0 = z(p.sweet - p.w), z1 = z(p.sweet + p.w), h0 = z(p.sweet - p.w * 0.5), h1 = z(p.sweet + p.w * 0.5)
+            g.fill(Path(CGRect(x: x + w * z0, y: y + 3.6, width: w * (z1 - z0), height: 2.8)), with: .color(gold.opacity(0.5)))
+            g.fill(Path(CGRect(x: x + w * h0, y: y + 3.1, width: w * (h1 - h0), height: 3.8)), with: .color(gold))
+            let kk = z(e.now)
+            g.fill(Path(CGRect(x: x + w * kk - 0.55, y: y + 1.9, width: 1.1, height: 6.2)), with: .color(.white))
+        }
+    }
+
+    func overlays(_ g: GraphicsContext) {
+        let W = Double(size.width), H = Double(size.height), u = W / 200
+        func pill(_ t: String, _ y: Double, bg: Color, fg: Color, fs: Double) {
+            let r = g.resolve(Text(t).font(.system(size: fs, weight: .semibold)).foregroundStyle(fg))
+            let m = r.measure(in: CGSize(width: W, height: 100))
+            let rect = CGRect(x: (W - m.width) / 2 - 10 * u, y: y - m.height / 2 - 5 * u, width: m.width + 20 * u, height: m.height + 10 * u)
+            g.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(bg))
+            g.draw(r, at: CGPoint(x: W / 2, y: y), anchor: .center)
+        }
+        if let w = e.winShow {
+            let a = min(1, w.t * 2), on = Int(w.t * 3) % 2 == 0, sc = 1 + 0.04 * sin(w.t * 6)
+            var c = g; c.opacity = a
+            c.fill(Path(CGRect(x: 0, y: H * 0.55, width: W, height: H * 0.2)), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.55)))
+            var t = c; t.translateBy(x: W / 2, y: H * 0.62); t.scaleBy(x: sc, y: sc)
+            let city = t.resolve(Text(e.city).font(.system(size: 26 * u, weight: .bold).width(.condensed)).foregroundStyle(on ? gold : .white))
+            t.draw(city, at: .zero, anchor: .center)
+            c.draw(c.resolve(Text("WIN · LA \(e.g.us), SF \(e.g.them)").font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: H * 0.71), anchor: .center)
+            if w.t > 1.2 { pill("Tap for next game", H * 0.88, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u) }
+            return
+        }
+        if let b = e.banner { pill(b.text, H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.85), fg: .white, fs: 9 * u) }
+        else if e.takeover == nil && e.flash <= 0 && !e.g.final && e.ball?.kind != .hr && e.cam.vw > 200 {
+            // quiet hint, no box
+        } else if e.flash > 0 && e.ball?.kind != .hr {
+            pill("Tap to continue", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u)
+        }
+    }
+}

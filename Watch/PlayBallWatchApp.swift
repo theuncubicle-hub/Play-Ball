@@ -11,7 +11,8 @@ struct PlayBallWatchApp: App {
 struct WatchRootView: View {
     @AppStorage(Shared.Key.sky, store: Shared.defaults) private var sky: SkyMode = .realTime
     var body: some View {
-        StadiumView(sky: sky, bottomRow: 300)
+        GameView(sky: sky)
+            .ignoresSafeArea()
             .background(Color.black)
             .toolbar(.hidden, for: .navigationBar)
     }

@@ -82,10 +82,14 @@ targets:
     sources:
       - path: Widgets
       - path: Shared
-        excludes: ["Sync.swift", "StadiumView.swift"]
+        excludes: ["Sync.swift", "GameView.swift", "Engine.swift", "SoundBoard.swift", "Sounds/**"]
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+    entitlements:
+      path: Widgets/PlayBallWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.theuncubicle.playball]
     info:
       path: Widgets/Info.plist
       properties:
