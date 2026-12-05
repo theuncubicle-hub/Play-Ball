@@ -89,10 +89,9 @@ jobs:
           watch="$app/Watch/PlayBallWatch.app"
           appex="$watch/PlugIns/PlayBallWidgets.appex"
           for b in "$app" "$watch" "$appex"; do [ -d "$b" ] || { echo "::error::Missing bundle $b"; ls -R "$app" | head -50; exit 1; }; done
-          codesign --force --sign - --entitlements Widgets/PlayBallWidgets.entitlements "$appex"
           codesign --force --sign - --entitlements Watch/PlayBallWatch.entitlements "$watch"
           codesign --force --sign - --entitlements iOS/PlayBall.entitlements "$app"
-          for b in "$app" "$watch" "$appex"; do
+          for b in "$app" "$watch"; do
             codesign -d --entitlements :- "$b" 2>/dev/null | grep -q application-groups \
               && echo "::notice::Permissions attached to $(basename "$b")" \
               || { echo "::error::Permissions missing from $(basename "$b")"; exit 1; }

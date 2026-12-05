@@ -86,10 +86,6 @@ targets:
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
-    entitlements:
-      path: Widgets/PlayBallWidgets.entitlements
-      properties:
-        com.apple.security.application-groups: [group.com.theuncubicle.playball]
     info:
       path: Widgets/Info.plist
       properties:
