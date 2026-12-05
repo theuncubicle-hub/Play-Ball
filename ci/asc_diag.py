@@ -15,3 +15,21 @@ for b in r.json().get("data", []):
     print("    profiles:", [(x["attributes"]["name"], x["attributes"]["profileType"], x["attributes"]["profileState"]) for x in p.get("data", [])])
 r = S.get(API + "/certificates", params={"limit": 20})
 print("certificates HTTP", r.status_code, [(c["attributes"]["certificateType"], c["attributes"].get("displayName")) for c in r.json().get("data", [])])
+
+# Detail of the app's existing App Store profile (which certificate it uses).
+r = S.get(API + "/profiles", params={"filter[name]": "iOS Team Store Provisioning Profile: com.theuncubicle.playball", "include": "certificates"}).json()
+for p in r.get("data", []):
+    print("profile", p["attributes"]["name"], p["attributes"]["platform"], "certs:", [c["id"] for c in p["relationships"]["certificates"]["data"]])
+for c in r.get("included", []):
+    print("  cert", c["id"], c["attributes"]["certificateType"], c["attributes"].get("displayName"), c["attributes"].get("expirationDate"))
+
+# One-time fix, only when asked: make the widget's App Store profile with the same certificate.
+if os.environ.get("MAKE_WIDGET_PROFILE") == "1":
+    certs = [c["id"] for c in r.get("included", [])]
+    wid = [b["id"] for b in S.get(API + "/bundleIds", params={"filter[identifier]": "com.theuncubicle.playball.watchkitapp.widgets"}).json()["data"]
+           if b["attributes"]["identifier"] == "com.theuncubicle.playball.watchkitapp.widgets"][0]
+    body = {"data": {"type": "profiles", "attributes": {"name": "Play Ball Widgets App Store", "profileType": "IOS_APP_STORE"},
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": wid}},
+                              "certificates": {"data": [{"type": "certificates", "id": c} for c in certs]}}}}
+    x = S.post(API + "/profiles", json=body)
+    print("create widget profile HTTP", x.status_code, x.text[:600])
