@@ -98,7 +98,7 @@ struct Ball {
     var onLand: (() -> Void)? = nil
 }
 
-struct Runner { var isBatter = false; var base = 0; var x: Double; var y: Double; var path: [P] = []; var t = 0.0; var moving = false; var out = false; var fade = 1.0 }
+struct Runner { var isBatter = false; var base = 0; var x: Double; var y: Double; var path: [P] = []; var t = 0.0; var moving = false; var out = false; var fade = 1.0; var speed = 1.0; var trot = false }
 
 struct Particle { var x, y, vx, vy: Double; var age = 0.0; var life: Double; var shell = false; var ty = 0.0; var c = 0; var smoke = false }
 
@@ -136,6 +136,7 @@ final class GameEngine {
     var splash: (x: Double, t: Double)? = nil
     var trainX = -999.0, trainNext = 25.0, trainHorn = false
     var fountainT = 0.0
+    var oceanBubble = 0.0, angryT = 0.0
     // Easter eggs, weather and holidays (see Eggs.swift)
     var egg: Egg? = nil
     var pendingEgg: String? = nil, forceEgg: String? = nil
@@ -267,7 +268,7 @@ final class GameEngine {
     }
     func hrBall(_ big: Bool) {
         // In San Francisco most homers to right land in the water.
-        let water = g.park == "sf" && !big && !g.top && rnd() < 0.6
+        let water = g.park == "sf" && !big && rnd() < 0.6
         let tx = big ? 104 : water ? 160 + rnd() * 36 : 60 + rnd() * 90
         // Boston: anything to left has to clear the tall wall, so it lands up in the seats on top.
         let ty: Double = big ? 60 : water ? 97 : (g.park == "bos" && tx < 106) ? 50 : 72
@@ -515,6 +516,20 @@ final class GameEngine {
     func visitorHR() {
         let n = 1 + g.bases.filter { $0 }.count
         addAB(hit: true, hr: true); advance(4); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
+        // San Francisco: LA hits one into the bay off you. Splash, then a slow trot
+        // and a word for your pitcher.
+        if g.park == "sf", let x = lastHRWater, let ri = runners.indices.last {
+            runners[ri].speed = 0.42; runners[ri].trot = true
+            let rival = park.rival
+            later(1.6) { [self] in splash = (x, 0); emit(.sfx("splash")); camT = Cam(cx: x, cy: 98, vw: 78) }
+            later(3.0) { [self] in oceanBubble = 5 }
+            later(8.2) { [self] in
+                oceanBubble = 0; camT = World.wide; angryT = 3.5
+                for i in runners.indices { runners[i].trot = false; runners[i].speed = 1 }
+                say("\(rival) home run · into the bay")
+            }
+            batterState = "trot"; wait = 1.5; return
+        }
         later(1.7) { [self] in say(n > 1 ? "\(park.rival) \(n)-run homer" : "\(park.rival) home run"); camT = World.wide; emit(.cheer(0.07, 1)) }
         batterState = "trot"; wait = 1.5
     }
@@ -700,6 +715,11 @@ final class GameEngine {
         }
         if let sp = splash { splash = sp.t + dt > 3.5 ? nil : (sp.x, sp.t + dt) }
         if fountainT > 0 { fountainT -= dt }
+        if angryT > 0 { angryT -= dt }
+        if oceanBubble > 0 {
+            oceanBubble -= dt
+            if let r = runners.first(where: { $0.trot }) { camT = Cam(cx: r.x, cy: r.y - 14, vw: 78) }
+        }
         if g.park == "nyb" {
             if trainX > -70 { trainX -= 46 * dt } else { trainNext -= dt; if trainNext <= 0 { trainNext = 60 + rnd() * 60; trainX = 214; trainHorn = false } }
         }
@@ -726,7 +746,7 @@ final class GameEngine {
         for i in runners.indices {
             if runners[i].out { runners[i].fade -= dt / 1.2 }
             guard runners[i].moving else { continue }
-            runners[i].t += dt / 1.1
+            runners[i].t += dt / 1.1 * runners[i].speed
             let seg = runners[i].path.count - 1
             if seg <= 0 { runners[i].moving = false; continue }
             let p = min(Double(seg), runners[i].t), k = min(seg - 1, Int(p)), f = p - Double(k)

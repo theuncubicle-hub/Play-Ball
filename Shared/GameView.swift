@@ -352,6 +352,11 @@ private struct Painter {
         crouch(g, 104, 233, fBody, fCap, 0.95, mitt: true)
         if showMeter { pitchZone(g) }
         crouch(g, 108.5, 238, hex("#2a2d36"), hex("#16181d"), 1.0, mitt: false)
+        // "Go get it out of the ocean!"
+        if e.oceanBubble > 0, let r = e.runners.first(where: { $0.trot }) { speech(g, r.x, r.y - 22, "Go get it out of the ocean!") }
+        if e.angryT > 0 && Int(e.angryT * 4) % 2 == 0 {
+            for x in [100.0, 108.0] { var m = Path(); m.move(to: CGPoint(x: x - 1.4, y: 168)); m.addLine(to: CGPoint(x: x + 1.4, y: 170)); m.move(to: CGPoint(x: x + 1.4, y: 168)); m.addLine(to: CGPoint(x: x - 1.4, y: 170)); g.stroke(m, with: .color(hex("#e33333")), lineWidth: 0.6) }
+        }
         fieldEggs(g)
         if let b = e.ball {
             let r = b.r
@@ -891,5 +896,19 @@ extension Painter {
             }
         default: break
         }
+    }
+}
+
+
+extension Painter {
+    func speech(_ g: GraphicsContext, _ x: Double, _ y: Double, _ t: String) {
+        let r = g.resolve(Text(t).font(.system(size: 4.2, weight: .bold)).foregroundStyle(Color(white: 0.07)))
+        let m = r.measure(in: CGSize(width: 200, height: 20))
+        let w = Double(m.width) + 6, h = 8.0
+        let box = CGRect(x: x - w / 2, y: y - h, width: w, height: h)
+        var tail = Path(); tail.move(to: CGPoint(x: x - 2, y: y - 0.3)); tail.addLine(to: CGPoint(x: x + 1, y: y + 3.4)); tail.addLine(to: CGPoint(x: x + 2.5, y: y - 0.3)); tail.closeSubpath()
+        g.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(.white)); g.fill(tail, with: .color(.white))
+        g.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(Color(white: 0.07)), lineWidth: 0.5)
+        g.draw(r, at: CGPoint(x: x, y: y - h / 2), anchor: .center)
     }
 }
