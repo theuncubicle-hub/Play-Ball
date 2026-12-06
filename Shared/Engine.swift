@@ -255,7 +255,7 @@ final class GameEngine {
         let water = g.park == "sf" && !big && !g.top && rnd() < 0.6
         let tx = big ? 104 : water ? 160 + rnd() * 36 : 60 + rnd() * 90
         // Boston: anything to left has to clear the tall wall, so it lands up in the seats on top.
-        let ty = big ? 60 : water ? 97 : (g.park == "bos" && tx < 106) ? 50 : 72
+        let ty: Double = big ? 60 : water ? 97 : (g.park == "bos" && tx < 106) ? 50 : 72
         ball = Ball(kind: .hr, dur: big ? 2.05 : 1.6, x: 96, y: 219, r: 2.4, sx: 96, sy: 219, tx: tx, ty: ty)
         lastHRWater = water ? tx : nil
     }
