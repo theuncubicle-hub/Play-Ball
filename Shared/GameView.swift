@@ -126,11 +126,27 @@ private struct Painter {
         let cam = e.cam
         let vh = cam.vw * Double(size.height / size.width)
         let x0 = clamp(cam.cx - cam.vw / 2, 0, World.W - cam.vw)
-        let y0 = clamp(cam.cy - vh / 2, -World.OY, max(-World.OY, World.H - vh))
+        // If the view is taller than the art, anchor the field at the bottom and
+        // let extra sky fill the top, so nothing stretches.
+        let lo = min(-World.OY, World.H - vh)
+        let y0 = clamp(cam.cy - vh / 2, lo, World.H - vh)
         let k = Double(size.width) / cam.vw
         g.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black))
         g.scaleBy(x: k, y: k); g.translateBy(x: -x0, y: -y0)
 
+        if y0 < -World.OY {
+            let top = night ? hex("#070f2a") : hex("#3a7fd6")
+            g.fill(Path(CGRect(x: 0, y: y0 - 1, width: World.W, height: -World.OY - y0 + 2)), with: .color(top))
+            if night {
+                var r: UInt64 = 77
+                for _ in 0..<Int((-World.OY - y0) * 0.6) {
+                    r = r &* 6364136223846793005 &+ 1442695040888963407; let a = Double((r >> 33) & 0xffff) / 65535
+                    r = r &* 6364136223846793005 &+ 1442695040888963407; let b = Double((r >> 33) & 0xffff) / 65535
+                    let x = a * 208, y = y0 + b * (-World.OY - y0)
+                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 0.5, height: 0.5)), with: .color(.white.opacity(0.5 + a * 0.4)))
+                }
+            }
+        }
         g.draw(Image(night ? "FieldNight" : "FieldDay").resizable(), in: CGRect(x: 0, y: -World.OY, width: World.W, height: World.H + World.OY))
 
         if e.slamT > 0 {

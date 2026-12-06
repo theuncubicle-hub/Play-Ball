@@ -41,9 +41,10 @@ struct HomeView: View {
                         topBar
                         BoxScoreView()
                         BatterCardView()
-                        Spacer(minLength: 0)
-                        hint
-                        field
+                        // The field fills all the space left; extra height becomes sky.
+                        GameView(sky: sky)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: 18))
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
