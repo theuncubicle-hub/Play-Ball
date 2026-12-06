@@ -116,6 +116,8 @@ final class GameEngine {
     var barrel: Double? = nil
     var eggTimer = 0.0
     var stretchInning = -1
+    var testStorm = 0.0
+    var testHoliday: String? = nil
     var pst: Pitching? = nil
     var lastLoc: (x: Double, y: Double, t: Double, res: String)? = nil
     var loseShow = false
@@ -286,7 +288,7 @@ final class GameEngine {
         let big = forceHR; forceHR = false
         if big {
             throwPitch(0.5)
-            later(0.5) { [self] in batterBat = 0.001; emit(.crack); emit(.haptic(.hit)); hrBall(true); homeRunShow(true) }
+            later(0.5) { [self] in batterBat = 0.22; emit(.crack); emit(.haptic(.hit)); hrBall(true); homeRunShow(true) }
             return
         }
         if takeover != nil {
@@ -320,9 +322,9 @@ final class GameEngine {
     func resolve(_ res: String, _ optIn: HitOpt = HitOpt()) {
         var opt = optIn
         if let f = forceEgg, opt.egg == nil, (f == "fancatch" && res == "foul") || (f == "brokenbat" && res == "inplay") { opt.egg = f; forceEgg = nil }
-        if res == "hr" { batterBat = 0.001; emit(.crack); hrBall(false); if g.top { visitorHR() } else { homeRunShow(false) }; return }
+        if res == "hr" { batterBat = 0.22; emit(.crack); hrBall(false); if g.top { visitorHR() } else { homeRunShow(false) }; return }
         if res == "ball" || res == "take" || res == "whiff" {
-            if res == "whiff" { batterBat = 0.001 }
+            if res == "whiff" { batterBat = 0.22 }
             ball = nil; emit(.pop)
             if res == "ball" { g.b += 1 } else { g.s += 1 }
             if g.b >= 4 { g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top; advance(1, walk: true); say("Walk"); wait = 1.6; checkWalkoff() }
@@ -331,17 +333,17 @@ final class GameEngine {
             return
         }
         if res == "foul" && opt.egg == "fancatch" {
-            batterBat = 0.001; emit(.crack); if g.s < 2 { g.s += 1 }
+            batterBat = 0.22; emit(.crack); if g.s < 2 { g.s += 1 }
             flyTo(10, 106, 1.7, 36, from: P(x: 96, y: 219)) { [self] in ball = nil; startEgg("fancatch") }
             wait = 7.5; return
         }
         if opt.egg == "brokenbat" { barrel = 0; startEgg("brokenbat"); opt.fly = false; opt.hit = rnd() < 0.45 }
         if res == "foul" {
-            batterBat = 0.001; emit(.crack); if g.s < 2 { g.s += 1 }
+            batterBat = 0.22; emit(.crack); if g.s < 2 { g.s += 1 }
             flyTo(rnd() < 0.5 ? 14 : 194, 176, 1.0, 25, from: P(x: 96, y: 219)) { [self] in ball = nil }
             wait = 2.2; return
         }
-        batterBat = 0.001; emit(.crack); emit(.haptic(.tap)); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
+        batterBat = 0.22; emit(.crack); emit(.haptic(.tap)); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
         var q = rnd(); var hit: Bool; var n = 1; var tx: Double, ty: Double, peak: Double, dur: Double; let f: String
         if opt.fly == true { q = 0.9 }; if opt.fly == false { q = 0.1 }
         if q < 0.46 {
@@ -508,7 +510,7 @@ final class GameEngine {
         if derby.over { derbyReset(); return }
         if derby.ready || derby.beat { return }
         guard let p = derby.pitch else { return }
-        derby.pitch = nil; batterBat = 0.001; emit(.haptic(.tap))
+        derby.pitch = nil; batterBat = 0.22; emit(.haptic(.tap))
         let e = now - p.sweet, ae = abs(e), w = p.w, pw = p.b.pow, delay = max(0, p.arrive - now)
         if now < p.arrive - 0.2 {
             derby.outs += 1; derby.msg = "Way early: out"; later(delay) { [self] in emit(.pop); ball = nil }; wait = 1
@@ -562,7 +564,7 @@ final class GameEngine {
     func userSwing() {
         guard var p = upitch, !p.swung else { return }
         if takeover != nil { takeover!.idle = 0 }
-        p.swung = true; upitch = nil; batterBat = 0.001
+        p.swung = true; upitch = nil; batterBat = 0.22
         let e = now - p.sweet, ae = abs(e), w = p.w, pw = p.b.pow
         var r: String; var o = HitOpt()
         if now < p.arrive - 0.2 || ae > w * 2.2 { r = "whiff" }
@@ -649,7 +651,7 @@ final class GameEngine {
                 if k < 1 { camT = Cam(cx: lerp(104, b.x, 0.85), cy: min(124, b.y + 22), vw: lerp(208, 132, ease(min(1, k * 1.4)))) }
             }
         }
-        if batterBat > 0 { batterBat = min(1, batterBat + dt * 7) }
+        if batterBat > 0 { batterBat = min(1, batterBat + dt * 2.9) }
 
         for i in runners.indices {
             if runners[i].out { runners[i].fade -= dt / 1.2 }

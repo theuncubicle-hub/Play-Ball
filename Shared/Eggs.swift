@@ -56,7 +56,8 @@ enum Holiday {
 }
 
 extension GameEngine {
-    var holiday: String? { Holiday.today() }
+    var holiday: String? { testHoliday ?? Holiday.today() }
+    var effWeather: String { testStorm > 0 ? "storm" : weather }
 
     static var foundEggs: Set<String> { Set(Shared.defaults.stringArray(forKey: Shared.Key.eggsFound) ?? []) }
 
@@ -108,7 +109,7 @@ extension GameEngine {
         egg = E; markFound(k)
     }
 
-    func endEgg() { if egg?.type == "raindelay" { tarp = min(tarp, 1) }; egg = nil }
+    func endEgg() { if egg?.type == "raindelay" { tarp = min(tarp, 1) }; if testHoliday == egg?.type { testHoliday = nil }; egg = nil }
 
     /// Tap during a rain delay: the crew pulls the tarp and you play on in the rain.
     func playThroughRain() {
@@ -165,13 +166,26 @@ extension GameEngine {
         if g.inn < 7 { stretchInning = -1 }
         if let k = pendingEgg, egg == nil, quietNow { pendingEgg = nil; startEgg(k) }
 
-        // Random eggs
+        // Random eggs. Testing mode: every 20–30 s, any of the 16, unfound ones first.
         if egg == nil && pendingEgg == nil && forceEgg == nil && g.mode != "derby" && !g.final {
-            if eggTimer <= 0 { eggTimer = eggsOften ? 35 + rnd() * 30 : 900 + rnd() * 1800 }
+            if eggTimer <= 0 { eggTimer = eggsOften ? 20 + rnd() * 10 : 900 + rnd() * 1800 }
             eggTimer -= dt
             if eggTimer <= 0 {
                 let countKey = "eggsToday", used = Shared.defaults.string(forKey: "eggsDay") == today ? Shared.defaults.integer(forKey: countKey) : 0
-                if eggsOften || used < 6 {
+                if eggsOften {
+                    var pool = eggNames.map { $0.key }
+                    if !(soundOn && g.auto && takeover == nil) { pool.removeAll { $0 == "stretch" } }
+                    if g.mode == "play" && g.top { pool.removeAll { $0 == "fancatch" || $0 == "brokenbat" } }
+                    let unfound = pool.filter { !GameEngine.foundEggs.contains($0) }
+                    let pickFrom = unfound.isEmpty ? pool : unfound
+                    let k = pickFrom[Int(rnd() * Double(pickFrom.count)) % pickFrom.count]
+                    switch k {
+                    case "fancatch", "brokenbat": forceEgg = k
+                    case "raindelay": testStorm = 60
+                    case "opening", "july4", "xmas", "newyear": testHoliday = k; pendingEgg = k
+                    default: pendingEgg = k
+                    }
+                } else if used < 6 {
                     Shared.defaults.set(today, forKey: "eggsDay"); Shared.defaults.set(used + 1, forKey: countKey)
                     let pool = ["runner", "beach", "wave", "proposal", "capshuffle", "noise", "blimp", "fancatch", "brokenbat"]
                     let k = pool[Int(rnd() * Double(pool.count)) % pool.count]
@@ -179,10 +193,11 @@ extension GameEngine {
                 }
             }
         }
+        if testStorm > 0 { testStorm -= dt }
 
         // Weather: heavy rain brings out the tarp unless you've chosen to play through.
-        if weather != "storm" { rainPlay = false }
-        if weather == "storm" && !rainPlay {
+        if effWeather != "storm" { rainPlay = false }
+        if effWeather == "storm" && !rainPlay {
             if egg == nil && tarp < 1 && quietNow { startEgg("raindelay") }
             if egg?.type == "raindelay" { tarp = min(1, tarp + dt / 4.5) }
         } else {
@@ -190,15 +205,15 @@ extension GameEngine {
             if tarp > 0 { tarp = max(0, tarp - dt / 3) }
         }
         if let b = barrel { barrel = b + dt > 6 ? nil : b + dt }
-        if holiday == "xmas" || weather == "snow" {
+        if holiday == "xmas" || effWeather == "snow" {
             while snow.count < 140 { snow.append((rnd() * 208, -60 + rnd() * 300, 6 + rnd() * 6, rnd() * 6)) }
             for i in snow.indices {
                 snow[i].y += snow[i].v * dt; snow[i].x += sin(now * 1.5 + snow[i].ph) * dt * 2
                 if snow[i].y > 248 { snow[i].y = -60; snow[i].x = rnd() * 208 }
             }
         } else { snow = [] }
-        if weather == "rain" || weather == "storm" {
-            let want = weather == "storm" ? 220 : 110
+        if effWeather == "rain" || effWeather == "storm" {
+            let want = effWeather == "storm" ? 220 : 110
             while rain.count < want { rain.append((rnd() * 230, -60 + rnd() * 308)) }
             for i in rain.indices { rain[i].y += 160 * dt; rain[i].x -= 30 * dt; if rain[i].y > 248 { rain[i].y = -60; rain[i].x = rnd() * 230 } }
         } else { rain = [] }

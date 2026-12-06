@@ -117,7 +117,7 @@ private struct Painter {
     }
 
     func player(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, stride st: Double = 0, belt: Color? = nil, bat: Double? = nil,
-                num: String? = nil, trim: Color = capBlue, sock: Color = capBlue, shade: Color = hex("#d9dbe2"), glove: Bool = false) {
+                num: String? = nil, trim: Color = capBlue, sock: Color = capBlue, shade: Color = hex("#d9dbe2"), glove: Bool = false, arms showArms: Bool = true) {
         func pt(_ px: Double, _ py: Double) -> CGPoint { CGPoint(x: px, y: py) }
         g.fill(Path(ellipseIn: CGRect(x: x - 3.2 * sc, y: y + 9.4 * sc, width: 6.4 * sc, height: 1.8 * sc)), with: .color(.black.opacity(0.28)))
         // Legs: pants, socks, cleats
@@ -140,10 +140,12 @@ private struct Painter {
         }
         g.fill(Path(CGRect(x: x - 2.3 * sc, y: y + 4.2 * sc, width: 4.6 * sc, height: 0.6 * sc)), with: .color(belt ?? trim))
         // Arms and glove
-        var arms = Path()
-        arms.move(to: pt(x - 2.1 * sc, y)); arms.addLine(to: pt(x - 2.8 * sc, y + 2.6 * sc))
-        arms.move(to: pt(x + 2.1 * sc, y)); arms.addLine(to: pt(x + 2.8 * sc, y + 2.6 * sc))
-        g.stroke(arms, with: .color(body), style: StrokeStyle(lineWidth: 1 * sc, lineCap: .round))
+        if showArms {
+            var arms = Path()
+            arms.move(to: pt(x - 2.1 * sc, y)); arms.addLine(to: pt(x - 2.8 * sc, y + 2.6 * sc))
+            arms.move(to: pt(x + 2.1 * sc, y)); arms.addLine(to: pt(x + 2.8 * sc, y + 2.6 * sc))
+            g.stroke(arms, with: .color(body), style: StrokeStyle(lineWidth: 1 * sc, lineCap: .round))
+        }
         if glove { g.fill(Path(ellipseIn: CGRect(x: x - 4 * sc, y: y + 1.9 * sc, width: 2 * sc, height: 2 * sc)), with: .color(hex("#8a5a2b"))) }
         // Head, cap with brim and button
         g.fill(Path(ellipseIn: CGRect(x: x - 1.75 * sc, y: y - 4.45 * sc, width: 3.5 * sc, height: 3.5 * sc)), with: .color(hex("#d9a67c")))
@@ -293,8 +295,7 @@ private struct Painter {
             player(c, r.x, r.y - 9, bBody, bCap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, trim: bTrim, sock: bSock, shade: bShade)
         }
         if e.batterState == "box" || (e.batterBat > 0 && e.batterBat < 1) {
-            let a = e.batterBat > 0 ? lerp(-2.2, 0.3, ease(e.batterBat)) : -2.2
-            player(g, 93, 221, bBody, bCap, 1.2, bat: a, num: "\(e.curB.num)", trim: bTrim, sock: bSock, shade: bShade)
+            hitter(g, 93, 221, bBody, bCap, 1.2, s: e.batterBat, num: "\(e.curB.num)", trim: bTrim, sock: bSock, shade: bShade)
         }
         if showMeter { meter(g) }
         crouch(g, 104, 233, fBody, fCap, 0.95, mitt: true)
@@ -577,7 +578,7 @@ extension Painter {
     }
 
     func skyEggs(_ g: GraphicsContext, _ night: Bool) {
-        let w = e.weather
+        let w = e.effWeather
         if ["clouds", "rain", "storm", "windy"].contains(w) {
             let dark = w == "rain" ? 0.16 : w == "storm" ? 0.26 : 0
             if dark > 0 { g.fill(Path(CGRect(x: 0, y: -60, width: 208, height: 308)), with: .color(Color(red: 0.08, green: 0.1, blue: 0.16, opacity: dark))) }
@@ -696,7 +697,7 @@ extension Painter {
             g.stroke(p, with: .color(night ? Color(red: 0.75, green: 0.82, blue: 0.94, opacity: 0.45) : Color(red: 0.86, green: 0.9, blue: 0.96, opacity: 0.6)), lineWidth: 0.35)
         }
         for s in e.snow { dot(g, s.x, s.y, 0.6, .white.opacity(0.9)) }
-        if e.weather == "fog" {
+        if e.effWeather == "fog" {
             let top = night ? Color(red: 0.63, green: 0.67, blue: 0.75, opacity: 0.55) : Color(red: 0.92, green: 0.93, blue: 0.95, opacity: 0.7)
             g.fill(Path(CGRect(x: 0, y: -60, width: 208, height: 308)), with: .linearGradient(Gradient(colors: [top, top.opacity(0.6), Color(red: 0.92, green: 0.93, blue: 0.95, opacity: 0.12)]), startPoint: pt(0, -60), endPoint: pt(0, 248)))
         }
@@ -709,5 +710,66 @@ extension Painter {
                 }
             }
         }
+    }
+}
+
+
+// MARK: - Batter swing
+/// A real swing, seen from behind the plate: load with the bat up over the
+/// back shoulder, stride, hands drop and the barrel whips around through the
+/// zone (level across the plate at contact), extends toward the pitcher, then
+/// wraps up over the front shoulder. The bat is a 3D stick projected to the
+/// screen, so it foreshortens as it points at the pitcher.
+private struct SwingKey { let s, yaw, elev, hx, hh, hd: Double }
+private let swingKeys: [SwingKey] = [
+    SwingKey(s: 0.00, yaw: 200, elev: 50, hx: 1.0, hh: 11.0, hd: 1.4),   // load: bat up and back over the head
+    SwingKey(s: 0.18, yaw: 265, elev: 12, hx: 1.8, hh: 9.2, hd: 1.2),    // launch: hands drop, barrel lags behind
+    SwingKey(s: 0.40, yaw: 360, elev: -3, hx: 3.6, hh: 7.0, hd: -0.2),   // contact: level across the plate
+    SwingKey(s: 0.60, yaw: 430, elev: 6, hx: 4.4, hh: 7.6, hd: -2.4),    // extension toward the pitcher
+    SwingKey(s: 1.00, yaw: 545, elev: 45, hx: 0.6, hh: 11.6, hd: -1.2)]  // follow-through over the front shoulder
+
+private func swingPose(_ s: Double) -> SwingKey {
+    let s = clamp(s)
+    var i = 0; while i < swingKeys.count - 2 && s > swingKeys[i + 1].s { i += 1 }
+    let a = swingKeys[i], b = swingKeys[i + 1], f = ease(clamp((s - a.s) / (b.s - a.s)))
+    return SwingKey(s: s, yaw: lerp(a.yaw, b.yaw, f), elev: lerp(a.elev, b.elev, f), hx: lerp(a.hx, b.hx, f), hh: lerp(a.hh, b.hh, f), hd: lerp(a.hd, b.hd, f))
+}
+
+extension Painter {
+    func hitter(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, s: Double,
+                num: String, trim: Color, sock: Color, shade: Color) {
+        // Stride: front foot lifts and plants as the swing starts.
+        let stride = s <= 0 ? 0 : s < 0.25 ? -sin(s / 0.25 * .pi) * 1.2 : 0.5
+        let lean = s <= 0 ? 0 : s < 0.4 ? s / 0.4 * 0.8 : 0.8 - (s - 0.4) * 0.5
+        player(g, x + lean, y, body, cap, sc, stride: stride, num: num, trim: trim, sock: sock, shade: shade, arms: false)
+        func screen(_ hx: Double, _ hh: Double, _ hd: Double) -> CGPoint {
+            CGPoint(x: x + lean + hx * sc, y: y + 10 * sc - hh * sc + hd * 0.45 * sc)
+        }
+        func bat(_ k: SwingKey, _ alpha: Double) {
+            let L = 11.0, yaw = k.yaw * .pi / 180, el = k.elev * .pi / 180
+            let bx = L * cos(el) * cos(yaw), bd = L * cos(el) * sin(yaw), bh = L * sin(el)
+            let h0 = screen(k.hx, k.hh, k.hd)
+            let tip = CGPoint(x: h0.x + bx * sc, y: h0.y - (bh + bd * 0.45) * sc)
+            let mid = CGPoint(x: h0.x + (tip.x - h0.x) * 0.45, y: h0.y + (tip.y - h0.y) * 0.45)
+            var handle = Path(); handle.move(to: h0); handle.addLine(to: mid)
+            var barrel = Path(); barrel.move(to: mid); barrel.addLine(to: tip)
+            var c = g; c.opacity = alpha
+            c.stroke(handle, with: .color(hex("#b8905a")), style: StrokeStyle(lineWidth: 0.75 * sc, lineCap: .round))
+            c.stroke(barrel, with: .color(hex("#c9a06a")), style: StrokeStyle(lineWidth: 1.35 * sc, lineCap: .round))
+            c.fill(Path(ellipseIn: CGRect(x: h0.x - 0.6 * sc, y: h0.y - 0.6 * sc, width: 1.2 * sc, height: 1.2 * sc)), with: .color(capBlue))
+        }
+        let k = swingPose(s)
+        // Motion blur through the zone
+        if s > 0.12 && s < 0.75 {
+            bat(swingPose(s - 0.10), 0.18)
+            bat(swingPose(s - 0.05), 0.35)
+        }
+        // Arms from both shoulders to the hands
+        let hands = screen(k.hx, k.hh, k.hd)
+        var arms = Path()
+        arms.move(to: CGPoint(x: x + lean - 1.6 * sc, y: y + 0.2 * sc)); arms.addLine(to: hands)
+        arms.move(to: CGPoint(x: x + lean + 1.6 * sc, y: y - 0.2 * sc)); arms.addLine(to: hands)
+        g.stroke(arms, with: .color(body), style: StrokeStyle(lineWidth: 1 * sc, lineCap: .round, lineJoin: .round))
+        bat(k, 1)
     }
 }
