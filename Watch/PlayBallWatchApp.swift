@@ -25,8 +25,9 @@ struct WatchRootView: View {
                 .font(.system(size: 13, weight: .bold))
                 .frame(width: 30, height: 30)
                 .background(Circle().fill(.black.opacity(0.4)))
-                .padding(.leading, 10).padding(.top, 4)
+                .padding(.leading, 12).padding(.top, 24)
                 .allowsHitTesting(false)
+                .ignoresSafeArea()
         }
         .background(Color.black)
         .toolbar(.hidden, for: .navigationBar)

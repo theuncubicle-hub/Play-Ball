@@ -35,7 +35,7 @@ struct GameView: View {
                         if !touching {
                             touching = true; moved = false; consumed = false
                             SoundBoard.shared.wake()
-                            if menuCorner && v.startLocation.x < 58 && v.startLocation.y < 58 { consumed = true; onMenu(); return }
+                            if menuCorner && v.startLocation.x < 64 && v.startLocation.y < 74 { consumed = true; onMenu(); return }
                             if engine.egg?.type == "raindelay" { engine.playThroughRain(); consumed = true; return }
                             if engine.egg?.blocks == true { consumed = true; return }
                             if engine.isPitching {
