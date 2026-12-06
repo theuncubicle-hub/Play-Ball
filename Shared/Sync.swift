@@ -1,6 +1,7 @@
 import Foundation
 #if canImport(WatchConnectivity)
 import WatchConnectivity
+import WidgetKit
 
 /// Keeps settings the same on iPhone and Apple Watch.
 final class SettingsSync: NSObject, WCSessionDelegate {
@@ -21,6 +22,12 @@ final class SettingsSync: NSObject, WCSessionDelegate {
         for k in Shared.syncedKeys { if let v = Shared.defaults.object(forKey: k) { ctx[k] = v } }
         if let gameData { ctx["game"] = gameData }
         try? WCSession.default.updateApplicationContext(ctx)
+    }
+
+    /// The app is leaving the screen: save, hand off and refresh complications.
+    func appWillLeave() {
+        GameEngine.shared.forcePublish()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Hand-off: the latest game goes to the other device right away when it's
@@ -49,6 +56,11 @@ final class SettingsSync: NSObject, WCSessionDelegate {
             for (k, v) in ctx where Shared.syncedKeys.contains(k) { Shared.defaults.set(v, forKey: k) }
             if let d = ctx["game"] as? Data, let snap = try? JSONDecoder().decode(GameSnapshot.self, from: d), snap.ts > GameEngine.shared.lastTs + 0.5 {
                 GameEngine.shared.pendingSnapshot = snap
+                // Keep it on disk too, so the complication and the next launch
+                // pick up the game even if the app never comes on screen.
+                let stored = Shared.defaults.data(forKey: "gameSnapshot").flatMap { try? JSONDecoder().decode(GameSnapshot.self, from: $0) }
+                if (stored?.ts ?? 0) < snap.ts { Shared.defaults.set(d, forKey: "gameSnapshot") }
+                WidgetCenter.shared.reloadAllTimelines()
             }
         }
     }

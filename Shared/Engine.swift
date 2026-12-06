@@ -57,22 +57,6 @@ struct Runner { var isBatter = false; var base = 0; var x: Double; var y: Double
 
 struct Particle { var x, y, vx, vy: Double; var age = 0.0; var life: Double; var shell = false; var ty = 0.0; var c = 0; var smoke = false }
 
-struct GameState: Codable, Equatable {
-    var inn = 1, outs = 0, b = 0, s = 0, us = 0, them = 0
-    var bases = [false, false, false]
-    var final = false, walk = false
-    var bi = 0, paDone = false
-    // Box score
-    var lineThem = [Int](repeating: 0, count: 9), lineUs = [Int](repeating: 0, count: 9)
-    var hitsThem = 0, hitsUs = 0, errThem = 0, errUs = 0
-    var ab = [Int](repeating: 0, count: 9), h = [Int](repeating: 0, count: 9), hr = [Int](repeating: 0, count: 9)
-}
-
-struct GameSnapshot: Codable { var ts: Double; var state: GameState }
-
-/// Fictional season numbers shown on the iPhone batter card.
-let lineupInfo: [(pos: String, avg: Int, hr: Int)] = [("2B", 302, 9), ("RF", 291, 18), ("3B", 268, 27), ("1B", 254, 38), ("LF", 277, 21), ("SS", 281, 16), ("C", 296, 7), ("DH", 247, 31), ("CF", 309, 4)]
-
 struct Banner { let text: String; var t = 2.6 }
 
 /// Things the view layer reacts to (sounds, haptics).
@@ -111,8 +95,8 @@ final class GameEngine {
 
     init() {
         newGame()
-        if let d = Shared.defaults.data(forKey: "gameSnapshot"), let snap = try? JSONDecoder().decode(GameSnapshot.self, from: d), !snap.state.final {
-            adopt(snap)
+        if let d = Shared.defaults.data(forKey: "gameSnapshot"), let snap = try? JSONDecoder().decode(GameSnapshot.self, from: d) {
+            catchUp(from: snap)
         }
     }
 
@@ -123,6 +107,17 @@ final class GameEngine {
         for (i, on) in g.bases.enumerated() where on { let p = World.bases[i + 1]; runners.append(Runner(base: i + 1, x: p.x, y: p.y)) }
         batterBat = 0; batterState = "box"; wait = 1.2
     }
+
+    /// Jumps to where the game would be now if it had kept playing since `snap`
+    /// (same answer the complication shows), then plays on live from there.
+    func catchUp(from snap: GameSnapshot) {
+        let st = GameSim.state(from: snap, at: Date())
+        adopt(GameSnapshot(ts: snap.ts, state: st))
+        if st != snap.state { lastPublished = nil }
+    }
+
+    /// Saves right now (used when the app goes to the background).
+    func forcePublish() { lastPublished = nil; publish() }
 
     /// Saves the game and hands it to the other device whenever it changes.
     func publish() {
@@ -374,8 +369,11 @@ final class GameEngine {
 
     // MARK: frame
     func step(to date: Date) {
-        let rdt = min(0.05, lastWall.map { date.timeIntervalSince($0) } ?? 0.016)
+        let gap = lastWall.map { date.timeIntervalSince($0) } ?? 0
+        let rdt = min(0.05, max(0, gap))
         lastWall = date
+        // Screen was off or the app was away: the game kept going without us.
+        if gap > 2.5 && lastTs > 0 { catchUp(from: GameSnapshot(ts: lastTs, state: lastPublished ?? g)) }
         let dt = max(0, rdt); now += dt
 
         let cal = Calendar.current
@@ -390,7 +388,7 @@ final class GameEngine {
 
         if let p = pendingSnapshot, ball == nil, queue.isEmpty, winShow == nil, flash <= 0 {
             pendingSnapshot = nil
-            if p.ts > lastTs + 0.5 { adopt(p); say("Picked up the game: \(p.state.inn.ordinal) inning") }
+            if p.ts > lastTs + 0.5 { catchUp(from: p); say("Picked up the game: \(g.inn.ordinal) inning") }
         }
         if winShow == nil && ball == nil && queue.isEmpty {
             wait -= dt

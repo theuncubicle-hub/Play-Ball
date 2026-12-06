@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct PlayBallApp: App {
+    @Environment(\.scenePhase) private var phase
     init() { SettingsSync.shared.start() }
     var body: some Scene {
         WindowGroup { HomeView().preferredColorScheme(.dark) }
+            .onChange(of: phase) { _, p in if p != .active { SettingsSync.shared.appWillLeave() } }
     }
 }
 
