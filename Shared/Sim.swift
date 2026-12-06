@@ -26,7 +26,7 @@ let lineupInfo: [(pos: String, avg: Int, hr: Int)] = [("2B", 302, 9), ("RF", 291
 let lineupPower: [Double] = [0.35, 0.5, 0.8, 1, 0.65, 0.55, 0.3, 0.9, 0.25]
 
 struct SplitMix { var s: UInt64
-    mutating func next() -> Double { s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; z ^= z >> 31; return Double(z >> 11) / Double(1 << 53) }
+    mutating func next() -> Double { s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; z ^= z >> 31; return Double(z >> 11) / 9007199254740992.0 }
 }
 
 enum GameSim {
