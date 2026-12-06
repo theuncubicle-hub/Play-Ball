@@ -7,6 +7,8 @@ struct GameView: View {
     var sky: SkyMode
     var showMeter = true
     var onMenu: () -> Void = {}
+    /// Watch: a tap in the top-left corner opens the menu.
+    var menuCorner = false
     @State private var touching = false
     @State private var consumed = false
     @State private var moved = false
@@ -33,6 +35,7 @@ struct GameView: View {
                         if !touching {
                             touching = true; moved = false; consumed = false
                             SoundBoard.shared.wake()
+                            if menuCorner && v.startLocation.x < 58 && v.startLocation.y < 58 { consumed = true; onMenu(); return }
                             if engine.egg?.type == "raindelay" { engine.playThroughRain(); consumed = true; return }
                             if engine.egg?.blocks == true { consumed = true; return }
                             if engine.isPitching {

@@ -40,7 +40,7 @@ enum World {
         "bos": [(16, "Doyle"), (2, "Medeiros"), (19, "Sullivan"), (34, "Ortega"), (28, "Fitzgerald"), (5, "Brennan"), (11, "Pacheco"), (44, "Lynch"), (3, "Haskins")],
         "chi": [(9, "Novak"), (2, "Ramos"), (18, "Kaminski"), (41, "Bishop"), (23, "Whitfield"), (6, "Lopez"), (12, "O'Hare"), (27, "Dunleavy"), (4, "Cruz")],
         "atl": [(1, "Wilkerson"), (13, "Dawson"), (22, "Ellison"), (8, "Patterson"), (5, "Okoye"), (17, "Harmon"), (10, "Castellanos"), (24, "Brooks"), (3, "Tate")],
-        "den": [(7, "Simmerman"), (12, "Archuleta"), (19, "Lindgren"), (28, "Haverty"), (9, "Bustamante"), (2, "Rourke"), (14, "Yazzie"), (21, "Cordova"), (6, "Wheeler")],
+        "den": [(28, "Haverty"), (12, "Archuleta"), (19, "Lindgren"), (7, "Simmerman"), (9, "Bustamante"), (2, "Rourke"), (14, "Yazzie"), (21, "Cordova"), (6, "Wheeler")],
         "stl": [(4, "Hartman"), (16, "Delacroix"), (28, "Voss"), (46, "Kingsley"), (11, "Mercado"), (2, "Price"), (20, "Ostrowski"), (33, "Bell"), (9, "Durant")],
         "phi": [(5, "Kowal"), (17, "Barrett"), (7, "Rinaldi"), (28, "Thorne"), (3, "Esposito"), (12, "Mack"), (25, "Vance"), (19, "Petrakis"), (2, "Ruggiero")],
         "ari": [(4, "Cardenas"), (11, "Begay"), (27, "Holt"), (30, "Montoya"), (8, "Reyna"), (15, "Fisk"), (2, "Aguilar"), (19, "Tsosie"), (6, "Larkin")]]
