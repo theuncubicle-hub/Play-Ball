@@ -57,7 +57,7 @@ struct Runner { var isBatter = false; var base = 0; var x: Double; var y: Double
 
 struct Particle { var x, y, vx, vy: Double; var age = 0.0; var life: Double; var shell = false; var ty = 0.0; var c = 0; var smoke = false }
 
-struct Banner { let text: String; var t = 2.6 }
+struct Banner { let text: String; var t = 1.7 }
 
 /// Things the view layer reacts to (sounds, haptics).
 enum GameEvent { case whoosh, crack, pop, boom, launch, cheer(Double, Double), haptic(HapticKind) }
@@ -392,7 +392,8 @@ final class GameEngine {
         }
         if winShow == nil && ball == nil && queue.isEmpty {
             wait -= dt
-            if wait <= 0 && !g.final { nextPitch(); wait = 99 }
+            // Never pitch while a pop-up is on screen: it would hide the timing.
+            if wait <= 0 && !g.final && banner == nil { nextPitch(); wait = 99 }
         }
 
         if var b = ball {
