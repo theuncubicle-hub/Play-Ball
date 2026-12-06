@@ -84,7 +84,7 @@ targets:
     sources:
       - path: Widgets
       - path: Shared
-        excludes: ["Sync.swift", "GameView.swift", "Engine.swift", "SoundBoard.swift", "ModeMenu.swift", "Sounds/**"]
+        excludes: ["Sync.swift", "GameView.swift", "Engine.swift", "SoundBoard.swift", "ModeMenu.swift", "Eggs.swift", "WeatherStore.swift", "Sounds/**"]
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework

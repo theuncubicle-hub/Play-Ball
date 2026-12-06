@@ -81,7 +81,7 @@ struct Particle { var x, y, vx, vy: Double; var age = 0.0; var life: Double; var
 struct Banner { let text: String; var t = 1.7 }
 
 /// Things the view layer reacts to (sounds, haptics).
-enum GameEvent { case whoosh, crack, pop, boom, launch, cheer(Double, Double), haptic(HapticKind) }
+enum GameEvent { case whoosh, crack, pop, boom, launch, cheer(Double, Double), haptic(HapticKind), sfx(String) }
 enum HapticKind { case hit, homer, bigHomer, slam, win, tap }
 
 final class GameEngine {
@@ -107,6 +107,15 @@ final class GameEngine {
     var winShow: (t: Double, next: Double)? = nil
     var events: [GameEvent] = []
     let city = "LOS ANGELES"
+    // Easter eggs, weather and holidays (see Eggs.swift)
+    var egg: Egg? = nil
+    var pendingEgg: String? = nil, forceEgg: String? = nil
+    var weather = "clear", rainPlay = false, tarp = 0.0
+    var snow: [(x: Double, y: Double, v: Double, ph: Double)] = []
+    var rain: [(x: Double, y: Double)] = []
+    var barrel: Double? = nil
+    var eggTimer = 0.0
+    var stretchInning = -1
     var pst: Pitching? = nil
     var lastLoc: (x: Double, y: Double, t: Double, res: String)? = nil
     var loseShow = false
@@ -161,6 +170,7 @@ final class GameEngine {
         if let d = try? JSONEncoder().encode(snap) { Shared.defaults.set(d, forKey: "gameSnapshot"); onPublish?(d) }
     }
     var onPublish: ((Data) -> Void)? = nil
+    var onEggFound: (() -> Void)? = nil
 
     var curB: Batter { g.mode == "derby" ? World.lineup[derby.bi % 9] : g.top ? World.vlineup[g.vbi % 9] : World.lineup[g.bi % 9] }
     var isPitching: Bool { g.mode == "play" && g.top && !g.final && pst != nil }
@@ -291,20 +301,25 @@ final class GameEngine {
         }
         let dur = 0.45 + rnd() * 0.12
         throwPitch(dur)
+        var egf: String? = nil; if let f = forceEgg { egf = f; forceEgg = nil }
         let r = rnd(); let pHR = 0.0075 * (0.5 + curB.pow), pIn = 0.17
-        let res: String
+        var res: String
         if r < pHR { res = "hr" } else if r < pHR + pIn { res = "inplay" } else if r < pHR + pIn + 0.36 { res = "ball" }
         else if r < pHR + pIn + 0.53 { res = "take" } else if r < pHR + pIn + 0.65 { res = "whiff" } else { res = "foul" }
-        later(dur) { [self] in resolve(res) }
+        if egf == "fancatch" { res = "foul" }; if egf == "brokenbat" { res = "inplay" }
+        let rr = res; var o = HitOpt(); o.egg = egf
+        later(dur) { [self] in resolve(rr, o) }
     }
 
     func chase(_ f: String, _ x: Double, _ y: Double, _ dur: Double) {
         let p = fp[f]!; ft[f] = (x: x, y: y, spd: hypot(x - p.x, y - p.y) / max(0.35, dur))
     }
 
-    struct HitOpt { var hit: Bool? = nil; var fly: Bool? = nil; var z: Double? = nil }
+    struct HitOpt { var hit: Bool? = nil; var fly: Bool? = nil; var z: Double? = nil; var egg: String? = nil }
 
-    func resolve(_ res: String, _ opt: HitOpt = HitOpt()) {
+    func resolve(_ res: String, _ optIn: HitOpt = HitOpt()) {
+        var opt = optIn
+        if let f = forceEgg, opt.egg == nil, (f == "fancatch" && res == "foul") || (f == "brokenbat" && res == "inplay") { opt.egg = f; forceEgg = nil }
         if res == "hr" { batterBat = 0.001; emit(.crack); hrBall(false); if g.top { visitorHR() } else { homeRunShow(false) }; return }
         if res == "ball" || res == "take" || res == "whiff" {
             if res == "whiff" { batterBat = 0.001 }
@@ -315,6 +330,12 @@ final class GameEngine {
             else { wait = 1.8 + rnd() }
             return
         }
+        if res == "foul" && opt.egg == "fancatch" {
+            batterBat = 0.001; emit(.crack); if g.s < 2 { g.s += 1 }
+            flyTo(10, 106, 1.7, 36, from: P(x: 96, y: 219)) { [self] in ball = nil; startEgg("fancatch") }
+            wait = 7.5; return
+        }
+        if opt.egg == "brokenbat" { barrel = 0; startEgg("brokenbat"); opt.fly = false; opt.hit = rnd() < 0.45 }
         if res == "foul" {
             batterBat = 0.001; emit(.crack); if g.s < 2 { g.s += 1 }
             flyTo(rnd() < 0.5 ? 14 : 194, 176, 1.0, 25, from: P(x: 96, y: 219)) { [self] in ball = nil }
@@ -355,6 +376,16 @@ final class GameEngine {
     func fair(_ x: Double, _ y: Double, margin: Double = 6) -> Double {
         let half = max(margin + 1, (232 - y) * 36 / 42)
         return clamp(x, 104 - half + margin, 104 + half - margin)
+    }
+
+    /// Screen point (in a view of `size`) to world units, matching the painter's camera.
+    func world(from p: CGPoint, size: CGSize) -> P {
+        let vh = cam.vw * Double(size.height / size.width)
+        let x0 = clamp(cam.cx - cam.vw / 2, 0, World.W - cam.vw)
+        let lo = min(-World.OY, World.H - vh)
+        let y0 = clamp(cam.cy - vh / 2, lo, World.H - vh)
+        let k = Double(size.width) / cam.vw
+        return P(x: x0 + Double(p.x) / k, y: y0 + Double(p.y) / k)
     }
 
     func retireBatter() { for i in runners.indices where runners[i].isBatter { runners[i].out = true; runners[i].fade = 1 } }
@@ -546,6 +577,8 @@ final class GameEngine {
     /// A tap on the field. Returns true when the menu should open.
     @discardableResult func tap() -> Bool {
         if g.mode == "derby" { derbySwing(); return false }
+        if egg?.type == "raindelay" { playThroughRain(); return false }
+        if egg?.blocks == true { return false }
         if let w = winShow { if g.mode == "play" { return w.t >= 1.2 }; winShow = nil; newGame(); return false }
         if loseShow { return true }
         if flash > 0 && !(ball?.kind == .hr) { flash = 0; slamT = 0; camT = World.wide; crowdT = min(crowdT, 1); return false }
@@ -591,8 +624,9 @@ final class GameEngine {
                 }
             }
             // Never pitch while a pop-up is on screen: it would hide the timing.
-            else if wait <= 0 && !g.final && banner == nil { nextPitch(); wait = 99 }
+            else if wait <= 0 && !g.final && banner == nil && egg?.blocks != true { nextPitch(); wait = 99 }
         }
+        eggUpdate(dt, date: date)
         if derby.celebrate && g.mode == "derby" {
             derby.celebT += dt; flash = max(flash, 0.5); crowdT = max(crowdT, 1.2)
             if derby.celebT >= derby.nextFw { launch(); derby.nextFw += 0.3 }

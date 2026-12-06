@@ -1,4 +1,5 @@
 import SwiftUI
+import WeatherKit
 
 @main
 struct PlayBallApp: App {
@@ -161,6 +162,8 @@ struct SettingsView: View {
     @AppStorage(Shared.Key.birthdayOn, store: Shared.defaults) private var birthdayOn = false
     @AppStorage(Shared.Key.birthdayMonth, store: Shared.defaults) private var month = 1
     @AppStorage(Shared.Key.birthdayDay, store: Shared.defaults) private var day = 1
+    @AppStorage(Shared.Key.realWeather, store: Shared.defaults) private var realWeather = true
+    @AppStorage(Shared.Key.eggsOften, store: Shared.defaults) private var eggsOften = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -172,6 +175,23 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                }
+                Section {
+                    NavigationLink { EggCollectionView() } label: {
+                        Label("Easter egg collection · \(GameEngine.foundEggs.count) of \(eggNames.count)", systemImage: "sparkles")
+                    }
+                    Toggle("Show Easter eggs often (testing)", isOn: $eggsOften)
+                } footer: {
+                    Text("Easter eggs are rare surprises: a few a day while the game is on screen. Turn on testing to see them every minute or so.")
+                }
+                Section {
+                    Toggle("Real weather at the park", isOn: $realWeather)
+                    if realWeather, let w = Shared.defaults.string(forKey: "parkWeatherText") { Text("Now in Los Angeles: \(w)").foregroundStyle(.secondary) }
+                    WeatherAttributionView()
+                } header: {
+                    Text("Weather")
+                } footer: {
+                    Text("Clouds, rain, fog and wind match the real weather. Heavy rain brings out the tarp: tap to play through it.")
                 }
                 Section("Sound and feel") {
                     Toggle("Sounds", isOn: $sound)
@@ -209,5 +229,46 @@ struct SettingsView: View {
         .onChange(of: birthdayOn) { _, _ in SettingsSync.shared.push() }
         .onChange(of: month) { _, _ in SettingsSync.shared.push() }
         .onChange(of: day) { _, _ in SettingsSync.shared.push() }
+        .onChange(of: eggsOften) { _, _ in GameEngine.shared.eggTimer = 0; SettingsSync.shared.push() }
+        .onChange(of: realWeather) { _, _ in SettingsSync.shared.push() }
+    }
+}
+
+/// Apple requires its Weather mark and a link to its data sources wherever
+/// WeatherKit data is used.
+struct WeatherAttributionView: View {
+    @State private var mark: URL? = nil
+    @State private var legal: URL? = nil
+    var body: some View {
+        HStack {
+            if let mark { AsyncImage(url: mark) { $0.resizable().scaledToFit() } placeholder: { Text(" Weather").font(.footnote) }.frame(height: 14) }
+            else { Text(" Weather").font(.footnote) }
+            Spacer()
+            if let legal { Link("Data sources", destination: legal).font(.footnote) }
+        }
+        .task {
+            if let a = try? await WeatherService.shared.attribution { mark = a.combinedMarkDarkURL; legal = a.legalPageURL }
+        }
+    }
+}
+
+struct EggCollectionView: View {
+    var body: some View {
+        let found = GameEngine.foundEggs
+        List {
+            Section {
+                ForEach(eggNames, id: \.key) { egg in
+                    HStack {
+                        Image(systemName: found.contains(egg.key) ? "star.fill" : "lock.fill").foregroundStyle(found.contains(egg.key) ? .yellow : .secondary)
+                        Text(found.contains(egg.key) ? egg.name : "Locked").foregroundStyle(found.contains(egg.key) ? .primary : .secondary)
+                    }
+                }
+            } header: {
+                Text("\(found.count) of \(eggNames.count) found")
+            } footer: {
+                Text("Eggs you find on your watch count here too.")
+            }
+        }
+        .navigationTitle("Easter eggs")
     }
 }

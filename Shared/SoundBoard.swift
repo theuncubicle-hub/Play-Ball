@@ -19,7 +19,7 @@ final class SoundBoard {
     private var soundOn: Bool { Shared.defaults.object(forKey: Shared.Key.sound) as? Bool ?? true }
     private var hapticsOn: Bool { Shared.defaults.object(forKey: Shared.Key.haptics) as? Bool ?? true }
 
-    private let gains: [String: Float] = ["whoosh": 0.55, "crack": 1.0, "pop": 0.5, "boom": 0.8, "launch": 0.18]
+    private let gains: [String: Float] = ["whoosh": 0.55, "crack": 1.0, "pop": 0.5, "boom": 0.8, "launch": 0.18, "organ": 0.7, "boo": 0.6, "thud": 0.8]
 
     func wake() { setUp() }
 
@@ -30,7 +30,7 @@ final class SoundBoard {
         try? AVAudioSession.sharedInstance().setActive(true)
         for (name, _) in gains {
             guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else { continue }
-            pools[name] = (0..<(name == "boom" || name == "launch" ? 4 : 2)).compactMap { _ in
+            pools[name] = (0..<(name == "boom" || name == "launch" ? 4 : name == "organ" ? 1 : 2)).compactMap { _ in
                 let p = try? AVAudioPlayer(contentsOf: url); p?.prepareToPlay(); return p
             }
         }
@@ -53,6 +53,7 @@ final class SoundBoard {
             case .pop: play("pop")
             case .boom: play("boom")
             case .launch: play("launch")
+            case .sfx(let name): play(name)
             case .cheer(let amt, let dur): cheer = (now, amt, dur, level)
             case .haptic(let k): haptic(k)
             }

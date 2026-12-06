@@ -36,10 +36,13 @@ enum Shared {
         static let birthdayOn = "birthdayOn"
         static let birthdayMonth = "birthdayMonth"
         static let birthdayDay = "birthdayDay"
+        static let eggsFound = "eggsFound"
+        static let eggsOften = "eggsOften"
+        static let realWeather = "realWeather"
     }
 
     static var syncedKeys: [String] {
-        [Key.sky, Key.sound, Key.haptics, Key.birthdayOn, Key.birthdayMonth, Key.birthdayDay]
+        [Key.sky, Key.sound, Key.haptics, Key.birthdayOn, Key.birthdayMonth, Key.birthdayDay, Key.eggsFound, Key.eggsOften, Key.realWeather]
     }
 }
 

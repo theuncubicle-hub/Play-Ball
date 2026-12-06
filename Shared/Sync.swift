@@ -11,6 +11,7 @@ final class SettingsSync: NSObject, WCSessionDelegate {
 
     func start() {
         GameEngine.shared.onPublish = { [weak self] d in self?.pushGame(d) }
+        GameEngine.shared.onEggFound = { [weak self] in DispatchQueue.main.async { self?.push() } }
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
@@ -53,7 +54,13 @@ final class SettingsSync: NSObject, WCSessionDelegate {
     private func apply(_ ctx: [String: Any]) {
         guard !ctx.isEmpty else { return }
         DispatchQueue.main.async {
-            for (k, v) in ctx where Shared.syncedKeys.contains(k) { Shared.defaults.set(v, forKey: k) }
+            for (k, v) in ctx where Shared.syncedKeys.contains(k) {
+                if k == Shared.Key.eggsFound, let theirs = v as? [String] {
+                    // Eggs found on either device count on both.
+                    let mine = Shared.defaults.stringArray(forKey: k) ?? []
+                    Shared.defaults.set(Array(Set(mine).union(theirs)).sorted(), forKey: k)
+                } else { Shared.defaults.set(v, forKey: k) }
+            }
             if let d = ctx["game"] as? Data, let snap = try? JSONDecoder().decode(GameSnapshot.self, from: d), snap.ts > GameEngine.shared.lastTs + 0.5 {
                 GameEngine.shared.pendingSnapshot = snap
                 // Keep it on disk too, so the complication and the next launch
