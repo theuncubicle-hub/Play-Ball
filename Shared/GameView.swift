@@ -34,7 +34,6 @@ struct GameView: View {
                             touching = true; moved = false; consumed = false
                             SoundBoard.shared.wake()
                             if engine.egg?.type == "raindelay" { engine.playThroughRain(); consumed = true; return }
-                            if engine.egg?.type == "capshuffle" { engine.capTap(engine.world(from: v.startLocation, size: size)); consumed = true; return }
                             if engine.egg?.blocks == true { consumed = true; return }
                             if engine.isPitching {
                                 if let i = pitchButtonIndex(at: v.startLocation, size: size) { engine.selectPitch(i); consumed = true }
@@ -506,7 +505,6 @@ private struct Painter {
         }
         if e.ball?.kind == .hr { return }
         if e.egg?.type == "raindelay" { pill("Tap to play through the rain", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u); return }
-        if e.egg?.type == "capshuffle", e.egg?.res == nil, (e.egg?.t ?? 0) > 1.8 + 6 * 0.55 { pill("Tap the cap with the ball", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u); return }
         if let b = e.banner { pill(b.text, H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.85), fg: .white, fs: 9 * u) }
         else if e.takeover == nil && e.flash <= 0 && !e.g.final && e.ball?.kind != .hr && e.cam.vw > 200 {
             // quiet hint, no box
@@ -637,8 +635,12 @@ extension Painter {
         case "capshuffle":
             if i == 0 { capBoard(g, h, cx, E) } else {
                 let sw = E.t - 1.8
-                let msg = E.res != nil ? (E.res == "win" ? "GOT IT!" : "NOPE!") : E.t < 1.8 ? "WATCH" : sw < Double(E.swaps.count) * 0.55 ? "SHUFFLE" : "TAP A CAP"
-                boardText(g, h, cx, msg, E.res == "win" && blink3)
+                let cd = sw - Double(E.swaps.count) * 0.55
+                if E.res == nil && cd >= 0 { boardText(g, h, cx, "\(max(1, 3 - Int(cd)))", false, size: 26) }
+                else {
+                    let msg = E.res != nil ? "THERE IT IS!" : E.t < 1.8 ? "WATCH" : "SHUFFLE"
+                    boardText(g, h, cx, msg, E.res != nil && blink3)
+                }
             }
         default: return false
         }

@@ -137,6 +137,7 @@ final class GameEngine {
     var trainX = -999.0, trainNext = 25.0, trainHorn = false
     var fountainT = 0.0
     var oceanBubble = 0.0, angryT = 0.0
+    var forceWater = false
     // Easter eggs, weather and holidays (see Eggs.swift)
     var egg: Egg? = nil
     var pendingEgg: String? = nil, forceEgg: String? = nil
@@ -268,7 +269,7 @@ final class GameEngine {
     }
     func hrBall(_ big: Bool) {
         // In San Francisco most homers to right land in the water.
-        let water = g.park == "sf" && !big && rnd() < 0.6
+        let water = g.park == "sf" && !big && (forceWater || rnd() < 0.6); forceWater = false
         let tx = big ? 104 : water ? 160 + rnd() * 36 : 60 + rnd() * 90
         // Boston: anything to left has to clear the tall wall, so it lands up in the seats on top.
         let ty: Double = big ? 60 : water ? 97 : (g.park == "bos" && tx < 106) ? 50 : 72
@@ -566,6 +567,8 @@ final class GameEngine {
                 else { res = "inplay"; o = HitOpt(hit: rnd() < 0.2 + 0.28 * q, fly: rnd() < 0.4 + 0.3 * b.pow) }
             }
         } else { res = inZ ? "take" : "ball" }
+        // Testing mode: in San Francisco, LA hits one into the bay about every 3rd pitch.
+        if eggsOften && g.park == "sf" && rnd() < 0.35 { res = "hr"; forceWater = true }
         let sum = ["ball": "Ball", "take": "Called strike", "whiff": "Swinging strike", "foul": "Foul ball"][res]
         lastLoc = (lx, ly, 2.2, res); p.prev = p.type; p.phase = "wait"; pst = p
         throwPitch(dur, ex: 100 + clamp(lx, -2, 2) * 4.5, ey: 221 - clamp(ly, -2, 2) * 3, bx: T.bx, by: T.by)

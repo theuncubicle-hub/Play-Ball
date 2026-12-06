@@ -91,9 +91,9 @@ extension GameEngine {
         case "opening": E.dur = 6; say("Opening Day"); emit(.cheer(0.25, 3))
         case "raindelay": E.dur = 9999; E.blocks = true; say("Rain delay")
         case "capshuffle":
-            E.dur = 16; E.blocks = true; E.ballCap = Int(rnd() * 3) % 3
+            E.dur = 14; E.blocks = true; E.ballCap = Int(rnd() * 3) % 3
             E.swaps = (0..<6).map { _ in let a = Int(rnd() * 3) % 3; return (a, (a + 1 + Int(rnd() * 2)) % 3) }
-            say("Cap shuffle: follow the ball")
+            say("Cap shuffle: keep your eye on the ball")
         case "noise": E.dur = 7.5; emit(.cheer(0.12, 1))
         case "blimp":
             E.dur = 20
@@ -248,8 +248,10 @@ extension GameEngine {
             crowdT = max(crowdT, 0.4 + lv)
             if E.t > 2.4 && !E.swelled { E.swelled = true; emit(.cheer(0.45, 5.5)) }
         case "capshuffle":
-            if E.res != nil && E.t - E.resT > 2.6 { egg = nil; return }
-            if E.res == nil && E.t > 14 { E.res = "lose"; E.resT = E.t }
+            // No tapping: after the shuffle, a 3-2-1 countdown, then the ball is revealed.
+            let revealAt = 1.8 + Double(E.swaps.count) * 0.55 + 3
+            if E.res == nil && E.t >= revealAt { E.res = "reveal"; E.resT = E.t; emit(.cheer(0.25, 2)); emit(.haptic(.hit)); launch() }
+            if E.res != nil && E.t - E.resT > 2.8 { egg = nil; return }
         default: break
         }
         egg = E
