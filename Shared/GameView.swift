@@ -4,6 +4,7 @@ import SwiftUI
 /// fireworks, crowd and players.
 struct GameView: View {
     @State private var engine = GameEngine()
+    @State private var touching = false
     var sky: SkyMode
     var showMeter = true
 
@@ -17,7 +18,16 @@ struct GameView: View {
             }
         }
         .contentShape(Rectangle())
-        .onTapGesture { engine.tap(); SoundBoard.shared.wake() }
+        // Fire on touch-down (not lift) so swings feel instant.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !touching else { return }
+                    touching = true
+                    engine.tap(); SoundBoard.shared.wake()
+                }
+                .onEnded { _ in touching = false }
+        )
     }
 }
 
@@ -188,7 +198,8 @@ private struct Painter {
             player(g, 93, 221, homeU.body, homeU.cap, 1.15, belt: capBlue, bat: a)
         }
         if showMeter { meter(g) }
-        player(g, 104, 236, hex("#2c2c30"), hex("#2c2c30"), 1)
+        crouch(g, 104, 233, road.body, road.cap, 0.95, mitt: true)
+        crouch(g, 108.5, 238, hex("#2a2d36"), hex("#16181d"), 1.0, mitt: false)
         if let b = e.ball {
             let r = b.r
             if b.h > 1 { g.fill(Path(ellipseIn: CGRect(x: b.x - r, y: b.y - r * 0.5, width: r * 2, height: r)), with: .color(.black.opacity(0.25))) }
@@ -198,6 +209,30 @@ private struct Painter {
         // Screen-space overlays
         g.translateBy(x: x0, y: y0); g.scaleBy(x: 1 / k, y: 1 / k)
         overlays(g)
+    }
+
+    /// Catcher and umpire, crouched behind the plate.
+    func crouch(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, mitt: Bool) {
+        g.fill(Path(ellipseIn: CGRect(x: x - 3.4 * sc, y: y + 6.2 * sc, width: 6.8 * sc, height: 1.6 * sc)), with: .color(.black.opacity(0.28)))
+        let pants = mitt ? body : hex("#8a8d96")
+        var legs = Path()
+        legs.move(to: CGPoint(x: x - 1.2 * sc, y: y + 3 * sc)); legs.addLine(to: CGPoint(x: x - 3 * sc, y: y + 4.6 * sc)); legs.addLine(to: CGPoint(x: x - 2.2 * sc, y: y + 7 * sc))
+        legs.move(to: CGPoint(x: x + 1.2 * sc, y: y + 3 * sc)); legs.addLine(to: CGPoint(x: x + 3 * sc, y: y + 4.6 * sc)); legs.addLine(to: CGPoint(x: x + 2.2 * sc, y: y + 7 * sc))
+        g.stroke(legs, with: .color(pants), style: StrokeStyle(lineWidth: 1.3 * sc, lineCap: .round, lineJoin: .round))
+        let torso = Path(roundedRect: CGRect(x: x - 2.5 * sc, y: y - 1.4 * sc, width: 5 * sc, height: 5 * sc), cornerRadius: 1.4 * sc)
+        g.fill(torso, with: .color(body)); g.stroke(torso, with: .color(.black.opacity(0.25)), lineWidth: 0.3)
+        if mitt {
+            // chest protector and mask
+            g.fill(Path(roundedRect: CGRect(x: x - 1.6 * sc, y: y - 1 * sc, width: 3.2 * sc, height: 3.6 * sc), cornerRadius: 0.8 * sc), with: .color(hex("#2a2a2e")))
+        }
+        g.fill(Path(ellipseIn: CGRect(x: x - 1.7 * sc, y: y - 4.6 * sc, width: 3.4 * sc, height: 3.4 * sc)), with: .color(hex("#dcac84")))
+        var capP = Path(); capP.addArc(center: CGPoint(x: x, y: y - 3.5 * sc), radius: 1.9 * sc, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        g.fill(capP, with: .color(cap))
+        // face mask
+        g.stroke(Path(roundedRect: CGRect(x: x - 1.3 * sc, y: y - 3.6 * sc, width: 2.6 * sc, height: 2.4 * sc), cornerRadius: 0.6 * sc), with: .color(hex("#1a1a1a")), lineWidth: 0.45 * sc)
+        if mitt {
+            g.fill(Path(ellipseIn: CGRect(x: x - 4.6 * sc, y: y - 0.6 * sc, width: 2.8 * sc, height: 2.8 * sc)), with: .color(hex("#8a5a2b")))
+        }
     }
 
     func meter(_ g: GraphicsContext) {

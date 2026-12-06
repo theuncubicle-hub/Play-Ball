@@ -18,15 +18,14 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            // The game sits outside the settings list so taps register instantly.
+            GameView(sky: sky)
+                .aspectRatio(208.0 / 256.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
             Form {
-                Section {
-                    GameView(sky: sky)
-                        .frame(height: 400)
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
-                        .listRowInsets(EdgeInsets())
-                } footer: {
-                    Text("Tap the field to take over and swing. Menu, Derby, Season and Play Ball modes come next.")
-                }
 
                 Section("Sky") {
                     Picker("Game time", selection: $sky) {
@@ -64,7 +63,9 @@ struct HomeView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            }
             .navigationTitle("Play Ball")
+            .navigationBarTitleDisplayMode(.inline)
         }
         .onChange(of: sky) { _, _ in SettingsSync.shared.push() }
         .onChange(of: sound) { _, _ in SettingsSync.shared.push() }
