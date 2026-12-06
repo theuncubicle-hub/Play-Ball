@@ -558,10 +558,7 @@ extension Painter {
             else { boardText(g, h, cx, i == 1 ? "YES!" : "SHE SAID", blink3, accent: pink) }
         case "birthday": boardText(g, h, cx, i == 1 ? "BIRTHDAY" : "HAPPY", blink3)
         case "july4": boardText(g, h, cx, i == 1 ? "4TH!" : "HAPPY", blink3, accent: hex("#b22234"))
-        case "xmas": boardText(g, h, cx, i == 1 ? "CHRISTMAS" : "MERRY", blink2, accent: hex("#1f7a3a"))
         case "opening": boardText(g, h, cx, i == 1 ? "DAY" : "OPENING", blink3)
-        case "newyear":
-            if E.t < 3 { boardText(g, h, cx, "\(3 - Int(E.t))", false, size: 26) } else { boardText(g, h, cx, i == 1 ? "NEW YEAR" : "HAPPY", blink3) }
         case "raindelay": boardText(g, h, cx, i == 1 ? "DELAY" : "RAIN", false)
         case "noise":
             let lv = E.t < 2.4 ? 0 : clamp((E.t - 2.4) / 4)
@@ -610,12 +607,6 @@ extension Painter {
             for i in 0...6 { flag.addLine(to: pt(x - Double(i) * 1.3, y - 7 + sin(e.now * (6 + wind * 8) - Double(i) * 0.9) * wind * 0.9)) }
             for i in stride(from: 6, through: 0, by: -1) { flag.addLine(to: pt(x - Double(i) * 1.3, y - 4 + sin(e.now * (6 + wind * 8) - Double(i) * 0.9) * wind * 0.9)) }
             flag.closeSubpath(); g.fill(flag, with: .color(capBlue))
-        }
-        if e.holiday == "xmas" {
-            let cols = ["#ff3b30", "#4cd964", "#f2c230", "#5ad1ff"].map(hex)
-            for (j, c) in [(7.0, 64.0), (15, 71), (200, 62), (191, 70), (24, 76), (183, 75)].enumerated() {
-                for i in 0..<6 { let a = Double(i) / 6 * .pi * 2; dot(g, c.0 + cos(a) * 6, c.1 + 2 + sin(a) * 2.2, 0.55, cols[(i + j + Int(e.now * 2)) % 4]) }
-            }
         }
     }
 

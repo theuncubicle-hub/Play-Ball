@@ -9,7 +9,7 @@ let eggNames: [(key: String, name: String)] = [
     ("runner", "Fan on the field"), ("beach", "Beach ball in the stands"), ("wave", "The wave"),
     ("stretch", "Seventh-inning stretch"), ("fancatch", "Fan catch"), ("brokenbat", "Broken bat"),
     ("proposal", "Proposal"), ("birthday", "Happy birthday"), ("opening", "Opening Day"),
-    ("july4", "Fourth of July"), ("xmas", "Christmas"), ("newyear", "New Year’s"),
+    ("july4", "Fourth of July"),
     ("raindelay", "Rain delay"), ("capshuffle", "Cap shuffle"), ("noise", "Make some noise"),
     ("blimp", "Blimp flyover")]
 
@@ -40,8 +40,6 @@ enum Holiday {
     /// Which holiday (if any) the park dresses up for on `d`.
     static func today(_ d: Date = Date()) -> String? {
         let c = Calendar.current, m = c.component(.month, from: d), day = c.component(.day, from: d)
-        if m == 1 && day == 1 { return "newyear" }
-        if m == 12 && (day == 24 || day == 25) { return "xmas" }
         if m == 7 && day == 4 { return "july4" }
         if m == 3 || m == 4 {
             // Opening Day: the last Thursday of March.
@@ -59,7 +57,7 @@ extension GameEngine {
     var holiday: String? { testHoliday ?? Holiday.today() }
     var effWeather: String { testStorm > 0 ? "storm" : weather }
 
-    static var foundEggs: Set<String> { Set(Shared.defaults.stringArray(forKey: Shared.Key.eggsFound) ?? []) }
+    static var foundEggs: Set<String> { Set(Shared.defaults.stringArray(forKey: Shared.Key.eggsFound) ?? []).intersection(eggNames.map { $0.key }) }
 
     func markFound(_ k: String) {
         var f = GameEngine.foundEggs
@@ -90,10 +88,6 @@ extension GameEngine {
         case "proposal": E.dur = 11.5; E.blocks = true
         case "birthday": E.dur = 9; for i in 0..<9 { later(0.3 + Double(i) * 0.5) { [self] in launch() } }; emit(.cheer(0.3, 4)); say("Happy birthday!")
         case "july4": E.dur = 7; for i in 0..<12 { later(0.2 + Double(i) * 0.35) { [self] in launch() } }; emit(.cheer(0.3, 4)); say("Happy Fourth of July!")
-        case "xmas": E.dur = 7; say("Merry Christmas!")
-        case "newyear":
-            E.dur = 10
-            later(3.2) { [self] in for i in 0..<20 { later(Double(i) * 0.2) { [self] in launch() } }; emit(.cheer(0.4, 5)) }
         case "opening": E.dur = 6; say("Opening Day"); emit(.cheer(0.25, 3))
         case "raindelay": E.dur = 9999; E.blocks = true; say("Rain delay")
         case "capshuffle":
@@ -103,7 +97,7 @@ extension GameEngine {
         case "noise": E.dur = 7.5; emit(.cheer(0.12, 1))
         case "blimp":
             E.dur = 20
-            E.msg = holiday == "july4" ? "HAPPY 4TH OF JULY!" : holiday == "xmas" ? "MERRY CHRISTMAS!" : holiday == "newyear" ? "HAPPY NEW YEAR!" : "HAVE A GREAT DAY!"
+            E.msg = holiday == "july4" ? "HAPPY 4TH OF JULY!" : "HAVE A GREAT DAY!"
         default: break
         }
         egg = E; markFound(k)
@@ -182,7 +176,7 @@ extension GameEngine {
                     switch k {
                     case "fancatch", "brokenbat": forceEgg = k
                     case "raindelay": testStorm = 60
-                    case "opening", "july4", "xmas", "newyear": testHoliday = k; pendingEgg = k
+                    case "opening", "july4": testHoliday = k; pendingEgg = k
                     default: pendingEgg = k
                     }
                 } else if used < 6 {
@@ -205,7 +199,7 @@ extension GameEngine {
             if tarp > 0 { tarp = max(0, tarp - dt / 3) }
         }
         if let b = barrel { barrel = b + dt > 6 ? nil : b + dt }
-        if holiday == "xmas" || effWeather == "snow" {
+        if effWeather == "snow" {
             while snow.count < 140 { snow.append((rnd() * 208, -60 + rnd() * 300, 6 + rnd() * 6, rnd() * 6)) }
             for i in snow.indices {
                 snow[i].y += snow[i].v * dt; snow[i].x += sin(now * 1.5 + snow[i].ph) * dt * 2
