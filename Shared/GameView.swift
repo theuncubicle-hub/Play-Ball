@@ -283,11 +283,18 @@ private struct Painter {
         for (i, c) in cells.enumerated() {
             text(g, c, 65 + cw * Double(i) + cw / 2, 117.75, maxW: cw - 2.2, size: 3.4, weight: .semibold, color: (i == (s.top ? 1 : 0) && !s.final && s.mode != "derby") ? gold : .white, condensed: false)
         }
-        // Date on the center pavilion
+        // Date: LA's centre pavilion; elsewhere a small plate under the clock panels.
         let df = DateFormatter(); df.dateFormat = "EEE"
         let dm = DateFormatter(); dm.dateFormat = "MMM d"
-        text(g, df.string(from: date).uppercased(), 104, 99, maxW: 22, size: 5.4, weight: .medium, color: .white.opacity(0.92))
-        text(g, dm.string(from: date).uppercased(), 104, 107, maxW: 23, size: 6.6, color: .white.opacity(0.92))
+        if L.slots.count == 2 {
+            let r0 = L.slots[0], r1 = L.slots[1], mx = Double(r0.minX + r1.maxX) / 2, y = Double(max(r0.maxY, r1.maxY)) + 3.6
+            let label = "\(df.string(from: date).uppercased()) \(dm.string(from: date).uppercased())"
+            g.fill(Path(roundedRect: CGRect(x: mx - 13, y: y - 2.6, width: 26, height: 5.2), cornerRadius: 1.2), with: .color(.black.opacity(0.55)))
+            text(g, label, mx, y + 0.1, maxW: 24, size: 3.8, color: .white.opacity(0.95))
+        } else {
+            text(g, df.string(from: date).uppercased(), 104, 99, maxW: 22, size: 5.4, weight: .medium, color: .white.opacity(0.92))
+            text(g, dm.string(from: date).uppercased(), 104, 107, maxW: 23, size: 6.6, color: .white.opacity(0.92))
+        }
 
         // Fireworks
         if e.flashSky > 0 { g.fill(Path(CGRect(x: 0, y: -60, width: 208, height: 180)), with: .color(Color(red: 1, green: 0.94, blue: 0.86, opacity: e.flashSky * 0.5))) }

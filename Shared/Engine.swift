@@ -30,6 +30,15 @@ enum World {
         Batter(num: 9, name: "Hayes", style: "Contact", off: 0.008, w: 0.08, pow: 0.3),
         Batter(num: 18, name: "Moreno", style: "Power", off: -0.018, w: 0.042, pow: 0.9),
         Batter(num: 2, name: "Whitlock", style: "Contact", off: 0.012, w: 0.085, pow: 0.25)]
+    /// Your lineup in a given park. Atlanta bats Patterson (#8) cleanup, so
+    /// Valencia wears #44 there.
+    static func lineup(_ park: String) -> [Batter] {
+        guard park == "atl" else { return lineup }
+        var l = lineup
+        l[1] = Batter(num: 44, name: "Valencia", style: "Oppo", off: 0.03, w: 0.06, pow: 0.5)
+        l[3] = Batter(num: 8, name: "Patterson", style: "Power", off: -0.012, w: 0.04, pow: 1)
+        return l
+    }
     static let vlineup: [Batter] = [
         Batter(num: 3, name: "Vega", style: "Contact", off: 0, w: 0.07, pow: 0.35),
         Batter(num: 11, name: "Larkin", style: "Oppo", off: 0, w: 0.06, pow: 0.5),
@@ -180,7 +189,7 @@ final class GameEngine {
     var onPublish: ((Data) -> Void)? = nil
     var onEggFound: (() -> Void)? = nil
 
-    var curB: Batter { g.mode == "derby" ? World.lineup[derby.bi % 9] : g.top ? World.vlineup[g.vbi % 9] : World.lineup[g.bi % 9] }
+    var curB: Batter { g.mode == "derby" ? World.lineup(g.park)[derby.bi % 9] : g.top ? World.vlineup[g.vbi % 9] : World.lineup(g.park)[g.bi % 9] }
     var isPitching: Bool { g.mode == "play" && g.top && !g.final && pst != nil }
     var modeTitle: String {
         switch g.mode {
@@ -245,7 +254,9 @@ final class GameEngine {
         // In San Francisco most homers to right land in the water.
         let water = g.park == "sf" && !big && !g.top && rnd() < 0.6
         let tx = big ? 104 : water ? 160 + rnd() * 36 : 60 + rnd() * 90
-        ball = Ball(kind: .hr, dur: big ? 2.05 : 1.6, x: 96, y: 219, r: 2.4, sx: 96, sy: 219, tx: tx, ty: big ? 60 : water ? 97 : 72)
+        // Boston: anything to left has to clear the tall wall, so it lands up in the seats on top.
+        let ty = big ? 60 : water ? 97 : (g.park == "bos" && tx < 106) ? 50 : 72
+        ball = Ball(kind: .hr, dur: big ? 2.05 : 1.6, x: 96, y: 219, r: 2.4, sx: 96, sy: 219, tx: tx, ty: ty)
         lastHRWater = water ? tx : nil
     }
     var lastHRWater: Double? {
@@ -347,6 +358,20 @@ final class GameEngine {
     func resolve(_ res: String, _ optIn: HitOpt = HitOpt()) {
         var opt = optIn
         if let f = forceEgg, opt.egg == nil, (f == "fancatch" && res == "foul") || (f == "brokenbat" && res == "inplay") { opt.egg = f; forceEgg = nil }
+        if res == "hr" && g.park == "bos" && rnd() < 0.2 {
+            // Boston: a ball hit to left has to clear the tall wall. Some don't: off the wall for a double.
+            batterBat = 0.22; emit(.crack); emit(.haptic(.hit)); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
+            let tx = 22 + rnd() * 74
+            chase("lf", tx, 128, 1.6)
+            flyTo(tx, 122, 1.35, 34, from: P(x: 96, y: 219)) { [self] in
+                emit(.pop); emit(.cheer(0.2, 1.6))
+                flyTo(tx + 4, 132, 0.5, 3, from: P(x: tx, y: 122)) { [self] in
+                    addAB(hit: true); advance(2); say("Off the wall! Double"); checkWalkoff()
+                    later(0.5) { [self] in flyTo(104, 176, 0.7, 6, from: P(x: tx + 4, y: 132)) { [self] in ball = nil } }
+                }
+            }
+            batterRunner(); wait = 1.2; return
+        }
         if res == "hr" { batterBat = 0.22; emit(.crack); hrBall(false); if g.top { visitorHR() } else { homeRunShow(false) }; return }
         if res == "ball" || res == "take" || res == "whiff" {
             if res == "whiff" { batterBat = 0.22 }

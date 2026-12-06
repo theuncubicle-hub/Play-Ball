@@ -89,7 +89,7 @@ struct HitterPicker: View {
     var pick: (Int) -> Void
     var body: some View {
         List(0..<9, id: \.self) { i in
-            let b = World.lineup[i]
+            let b = World.lineup(GameEngine.shared.g.park)[i]
             Button { pick(i) } label: {
                 HStack(spacing: 10) {
                     Text("\(b.num)").font(.system(.body, design: .rounded).weight(.heavy)).frame(width: 30)

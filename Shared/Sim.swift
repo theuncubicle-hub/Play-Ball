@@ -44,7 +44,7 @@ func parkInfo(_ id: String) -> ParkInfo { allParks.first { $0.id == id } ?? allP
 func parkHRBoost(_ id: String) -> Double { id == "den" ? 1.3 : 1 }
 
 /// Batting power for the 9 hitters (same order as the lineup).
-let lineupPower: [Double] = [0.35, 0.5, 0.8, 1, 0.65, 0.55, 0.3, 0.9, 0.25]
+let lineupPower: [Double] = [0.35, 0.5, 0.8, 1, 0.65, 0.55, 0.3, 0.9, 0.25]  // cleanup (4th) is the power bat in every park
 
 struct SplitMix { var s: UInt64
     mutating func next() -> Double { s &+= 0x9E3779B97F4A7C15; var z = s; z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9; z = (z ^ (z >> 27)) &* 0x94D049BB133111EB; z ^= z >> 31; return Double(z >> 11) / 9007199254740992.0 }
@@ -101,6 +101,9 @@ enum GameSim {
         if g.paDone { g.bi = (g.bi + 1) % 9; g.paDone = false }
         let pHR = 0.0075 * (0.5 + lineupPower[g.bi]) * parkHRBoost(g.park), x = r.next()
         if x < pHR {
+            if g.park == "bos" && r.next() < 0.2 {   // off the tall wall: double
+                g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hitsUs += 1; advance(&g, 2); g.b = 0; g.s = 0; g.paDone = true; walkoff(&g); return
+            }
             g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hr[g.bi] += 1; g.hitsUs += 1; advance(&g, 4); g.b = 0; g.s = 0; g.paDone = true; walkoff(&g); return
         }
         if x < pHR + 0.17 {
