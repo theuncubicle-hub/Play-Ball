@@ -57,7 +57,21 @@ struct Runner { var isBatter = false; var base = 0; var x: Double; var y: Double
 
 struct Particle { var x, y, vx, vy: Double; var age = 0.0; var life: Double; var shell = false; var ty = 0.0; var c = 0; var smoke = false }
 
-struct GameState { var inn = 1, outs = 0, b = 0, s = 0, us = 0, them = 0; var bases = [false, false, false]; var final = false, walk = false; var bi = 0, paDone = false }
+struct GameState: Codable, Equatable {
+    var inn = 1, outs = 0, b = 0, s = 0, us = 0, them = 0
+    var bases = [false, false, false]
+    var final = false, walk = false
+    var bi = 0, paDone = false
+    // Box score
+    var lineThem = [Int](repeating: 0, count: 9), lineUs = [Int](repeating: 0, count: 9)
+    var hitsThem = 0, hitsUs = 0, errThem = 0, errUs = 0
+    var ab = [Int](repeating: 0, count: 9), h = [Int](repeating: 0, count: 9), hr = [Int](repeating: 0, count: 9)
+}
+
+struct GameSnapshot: Codable { var ts: Double; var state: GameState }
+
+/// Fictional season numbers shown on the iPhone batter card.
+let lineupInfo: [(pos: String, avg: Int, hr: Int)] = [("2B", 302, 9), ("RF", 291, 18), ("3B", 268, 27), ("1B", 254, 38), ("LF", 277, 21), ("SS", 281, 16), ("C", 296, 7), ("DH", 247, 31), ("CF", 309, 4)]
 
 struct Banner { let text: String; var t = 2.6 }
 
@@ -90,7 +104,34 @@ final class GameEngine {
     let city = "LOS ANGELES"
     private var lastWall: Date? = nil
 
-    init() { newGame() }
+    static let shared = GameEngine()
+    var pendingSnapshot: GameSnapshot? = nil
+    private var lastPublished: GameState? = nil
+    private(set) var lastTs = 0.0
+
+    init() {
+        newGame()
+        if let d = Shared.defaults.data(forKey: "gameSnapshot"), let snap = try? JSONDecoder().decode(GameSnapshot.self, from: d), !snap.state.final {
+            adopt(snap)
+        }
+    }
+
+    /// Takes over a game from the other device (or from the last launch).
+    func adopt(_ snap: GameSnapshot) {
+        g = snap.state; g.b = snap.state.b; lastTs = snap.ts; lastPublished = g
+        runners = []; ball = nil; queue = []; winShow = nil; parts = []; flash = 0; slamT = 0; camT = World.wide
+        for (i, on) in g.bases.enumerated() where on { let p = World.bases[i + 1]; runners.append(Runner(base: i + 1, x: p.x, y: p.y)) }
+        batterBat = 0; batterState = "box"; wait = 1.2
+    }
+
+    /// Saves the game and hands it to the other device whenever it changes.
+    func publish() {
+        guard g != lastPublished else { return }
+        lastPublished = g; lastTs = Date().timeIntervalSince1970
+        let snap = GameSnapshot(ts: lastTs, state: g)
+        if let d = try? JSONEncoder().encode(snap) { Shared.defaults.set(d, forKey: "gameSnapshot"); onPublish?(d) }
+    }
+    var onPublish: ((Data) -> Void)? = nil
 
     var curB: Batter { World.lineup[g.bi % 9] }
     var isNight: Bool { sky.isNight() }
@@ -102,7 +143,7 @@ final class GameEngine {
     func newGame() {
         winShow = nil; takeover = nil; upitch = nil
         g = GameState(); ft = [:]; parts = []; flash = 0; ball = nil; camT = World.wide
-        g.them += pois(0.5)
+        let first = pois(0.5); g.them += first; g.lineThem[0] = first; g.hitsThem += first + pois(0.5)
         runners = []; batterBat = 0; batterState = "box"; queue = []; wait = 1.2
     }
 
@@ -154,7 +195,7 @@ final class GameEngine {
         var bi = runners.firstIndex(where: { $0.isBatter && !$0.out })
         if bi == nil { runners.append(Runner(base: 0, x: 96, y: 230)); bi = runners.count - 1; if walk { batterState = "walk" } }
         runners[bi!].isBatter = false; runners[bi!].base = 0; runTo(bi!, n >= 4 ? 4 : n)
-        g.bases = nb; g.us += runs
+        g.bases = nb; g.us += runs; g.lineUs[min(8, g.inn - 1)] += runs
         return runs
     }
 
@@ -166,6 +207,7 @@ final class GameEngine {
 
     func nextPitch() {
         if g.final { return }
+        publish()
         if g.paDone { g.bi = (g.bi + 1) % 9; g.paDone = false }
         let big = forceHR; forceHR = false
         if big {
@@ -205,7 +247,7 @@ final class GameEngine {
             ball = nil; emit(.pop)
             if res == "ball" { g.b += 1 } else { g.s += 1 }
             if g.b >= 4 { g.b = 0; g.s = 0; g.paDone = true; advance(1, walk: true); say("Walk"); wait = 1.6; checkWalkoff() }
-            else if g.s >= 3 { g.outs += 1; g.b = 0; g.s = 0; g.paDone = true; say("Strikeout"); emit(.cheer(0.09, 1.2)); wait = 1.8; endPA() }
+            else if g.s >= 3 { g.ab[g.bi] += 1; g.outs += 1; g.b = 0; g.s = 0; g.paDone = true; say("Strikeout"); emit(.cheer(0.09, 1.2)); wait = 1.8; endPA() }
             else { wait = 1.8 + rnd() }
             return
         }
@@ -233,12 +275,13 @@ final class GameEngine {
         let (ftx, fty, fpeak, fn, fhit) = (tx, ty, peak, n, hit)
         flyTo(tx, ty, dur, peak, from: P(x: 96, y: 219)) { [self] in
             if fhit {
+                g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hitsUs += 1
                 advance(fn); say(["Single", "Double", "Triple"][fn - 1]); emit(.cheer(0.16, 1.6)); chase(f, ftx, fty - 8, 0.6)
                 later(0.6) { [self] in flyTo(104, 176, 0.7, 6, from: P(x: ftx, y: fty)) { [self] in ball = nil } }
                 checkWalkoff()
-            } else if fpeak > 10 { ball = nil; emit(.pop); retireBatter(); g.outs += 1; say("Fly out"); endPA() }
-            else if f == "1b" { ball = nil; emit(.pop); retireBatter(); g.outs += 1; say("Ground out"); endPA() }
-            else { emit(.pop); flyTo(146, 192, 0.45, 3, from: P(x: ftx, y: fty)) { [self] in ball = nil; emit(.pop); retireBatter(); g.outs += 1; say("Ground out"); endPA() } }
+            } else if fpeak > 10 { ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Fly out"); endPA() }
+            else if f == "1b" { ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Ground out"); endPA() }
+            else { emit(.pop); flyTo(146, 192, 0.45, 3, from: P(x: ftx, y: fty)) { [self] in ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Ground out"); endPA() } }
         }
         batterRunner(); wait = 1.2
     }
@@ -251,6 +294,7 @@ final class GameEngine {
         for i in runners.indices where !runners[i].out { runners[i].out = true; runners[i].fade = 1 }
         if g.inn >= 9 && g.us != g.them { endGame(); return }
         g.inn += 1; let add = pois(0.5); g.them += add
+        if g.inn <= 9 { g.lineThem[g.inn - 1] = add }; g.hitsThem += add + pois(0.5); if rnd() < 0.08 { g.errUs += 1 }
         if add > 0 { later(1.6) { [self] in say("Visitors scored \(add) in the top half") } }
         if g.inn >= 9 && g.us > g.them { endGame(); return }
         wait = 3.2
@@ -266,7 +310,7 @@ final class GameEngine {
 
     func endGame() {
         if g.final { return }
-        takeover = nil; upitch = nil; g.final = true; say("Final")
+        takeover = nil; upitch = nil; g.final = true; say("Final"); publish()
         let won = g.us > g.them
         if won { later(1.6) { [self] in winShow = (0, 0); camT = World.wide; emit(.cheer(0.4, 8)); emit(.haptic(.win)) } }
         later(won ? 14 : 7) { [self] in winShow = nil; newGame() }
@@ -274,6 +318,7 @@ final class GameEngine {
 
     func homeRunShow(_ big: Bool) {
         let n = 1 + g.bases.filter { $0 }.count, slam = n == 4
+        g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hr[g.bi] += 1; g.hitsUs += 1
         advance(4); g.b = 0; g.s = 0; g.paDone = true
         let L = big ? 2.05 : 1.6
         later(L) { [self] in
@@ -343,6 +388,10 @@ final class GameEngine {
         let due = queue.filter { $0.at <= 0 }; queue.removeAll { $0.at <= 0 }
         for q in due { q.fn() }
 
+        if let p = pendingSnapshot, ball == nil, queue.isEmpty, winShow == nil, flash <= 0 {
+            pendingSnapshot = nil
+            if p.ts > lastTs + 0.5 { adopt(p); say("Picked up the game: \(p.state.inn.ordinal) inning") }
+        }
         if winShow == nil && ball == nil && queue.isEmpty {
             wait -= dt
             if wait <= 0 && !g.final { nextPitch(); wait = 99 }
@@ -409,5 +458,13 @@ final class GameEngine {
 
         let rate = 1 - exp(-rdt * (ball?.kind == .hr ? 5 : 2.6))
         cam.cx += (camT.cx - cam.cx) * rate; cam.cy += (camT.cy - cam.cy) * rate; cam.vw += (camT.vw - cam.vw) * rate
+    }
+}
+
+
+extension Int {
+    var ordinal: String {
+        let suf = (11...13).contains(self % 100) ? "th" : ["th", "st", "nd", "rd", "th", "th", "th", "th", "th", "th"][self % 10]
+        return "\(self)\(suf)"
     }
 }

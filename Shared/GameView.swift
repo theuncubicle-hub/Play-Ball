@@ -3,7 +3,7 @@ import SwiftUI
 /// Draws the game exactly like the demo: same world units, camera, boards,
 /// fireworks, crowd and players.
 struct GameView: View {
-    @State private var engine = GameEngine()
+    var engine: GameEngine = .shared
     @State private var touching = false
     var sky: SkyMode
     var showMeter = true
@@ -48,6 +48,7 @@ private func hex(_ s: String) -> Color {
 private let nightPal = ["#ffd24a", "#ff5a6a", "#5ad1ff", "#ffffff", "#c9a8ff", "#78ffa0", "#ff9a3c"].map(hex)
 private let dayPal = ["#e6283c", "#ffaa00", "#c81ea0", "#143cc8", "#ff6a00", "#00965a"].map(hex)
 private let gold = hex("#f2c230"), navy = hex("#0d2c5a"), capBlue = hex("#16427e")
+private let roadTrim = hex("#f26b1f"), roadShade = hex("#9a9aa0")
 private let road = (body: hex("#b9b9be"), cap: hex("#1a1a1a")), homeU = (body: hex("#fafafa"), cap: hex("#16427e"))
 
 private struct Fan { let x, y: Double; let c: Color; let ph: Double; let arm: Bool }
@@ -74,21 +75,49 @@ private struct Painter {
         c.draw(r, at: .zero, anchor: anchor)
     }
 
-    func player(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, stride st: Double = 0, belt: Color? = nil, bat: Double? = nil) {
-        g.fill(Path(ellipseIn: CGRect(x: x - 3 * sc, y: y + 9.5 * sc, width: 6 * sc, height: 1.6 * sc)), with: .color(.black.opacity(0.28)))
-        var legs = Path()
-        legs.move(to: CGPoint(x: x - 1 * sc, y: y + 5 * sc)); legs.addLine(to: CGPoint(x: x - 1.6 * sc + st, y: y + 10 * sc))
-        legs.move(to: CGPoint(x: x + 1 * sc, y: y + 5 * sc)); legs.addLine(to: CGPoint(x: x + 1.6 * sc - st, y: y + 10 * sc))
-        g.stroke(legs, with: .color(body), style: StrokeStyle(lineWidth: 1.25 * sc, lineCap: .round))
-        let torso = Path(roundedRect: CGRect(x: x - 2.2 * sc, y: y - 1 * sc, width: 4.4 * sc, height: 7 * sc), cornerRadius: 1.2 * sc)
-        g.fill(torso, with: .color(body)); g.stroke(torso, with: .color(.black.opacity(0.25)), lineWidth: 0.3)
-        if let belt { g.fill(Path(CGRect(x: x - 2.2 * sc, y: y + 4 * sc, width: 4.4 * sc, height: 0.7 * sc)), with: .color(belt)) }
-        g.fill(Path(ellipseIn: CGRect(x: x - 1.7 * sc, y: y - 4.4 * sc, width: 3.4 * sc, height: 3.4 * sc)), with: .color(hex("#dcac84")))
-        var capP = Path(); capP.addArc(center: CGPoint(x: x, y: y - 3.3 * sc), radius: 1.9 * sc, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
-        g.fill(capP, with: .color(cap)); g.fill(Path(CGRect(x: x, y: y - 3.6 * sc, width: 3 * sc, height: 0.75 * sc)), with: .color(cap))
+    func player(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, stride st: Double = 0, belt: Color? = nil, bat: Double? = nil,
+                num: String? = nil, trim: Color = capBlue, sock: Color = capBlue, shade: Color = hex("#d9dbe2"), glove: Bool = false) {
+        func pt(_ px: Double, _ py: Double) -> CGPoint { CGPoint(x: px, y: py) }
+        g.fill(Path(ellipseIn: CGRect(x: x - 3.2 * sc, y: y + 9.4 * sc, width: 6.4 * sc, height: 1.8 * sc)), with: .color(.black.opacity(0.28)))
+        // Legs: pants, socks, cleats
+        for (x1, x2) in [(x - 1 * sc, x - 1.6 * sc + st), (x + 1 * sc, x + 1.6 * sc - st)] {
+            var l = Path(); l.move(to: pt(x1, y + 5 * sc)); l.addLine(to: pt(x2, y + 8.6 * sc))
+            g.stroke(l, with: .color(body), style: StrokeStyle(lineWidth: 1.35 * sc, lineCap: .round))
+            var so = Path(); so.move(to: pt(x2, y + 8.4 * sc)); so.addLine(to: pt(x2, y + 9.6 * sc))
+            g.stroke(so, with: .color(sock), style: StrokeStyle(lineWidth: 1.15 * sc, lineCap: .round))
+            g.fill(Path(ellipseIn: CGRect(x: x2 + 0.4 * sc - 1 * sc, y: y + 10 * sc - 0.5 * sc, width: 2 * sc, height: 1 * sc)), with: .color(hex("#111111")))
+        }
+        // Torso with shading, piping, number, belt
+        let torso = Path(roundedRect: CGRect(x: x - 2.3 * sc, y: y - 1 * sc, width: 4.6 * sc, height: 6.4 * sc), cornerRadius: 1.3 * sc)
+        g.fill(torso, with: .linearGradient(Gradient(colors: [body, shade]), startPoint: pt(x - 2.3 * sc, y), endPoint: pt(x + 2.3 * sc, y)))
+        g.stroke(torso, with: .color(.black.opacity(0.3)), lineWidth: 0.25)
+        var pipe = Path(); pipe.move(to: pt(x, y - 0.8 * sc)); pipe.addLine(to: pt(x, y + 4 * sc))
+        g.stroke(pipe, with: .color(trim), lineWidth: 0.3 * sc)
+        if let num {
+            let r = g.resolve(Text(num).font(.system(size: 2.1 * sc, weight: .heavy)).foregroundStyle(trim))
+            g.draw(r, at: pt(x + 1.25 * sc, y + 1.4 * sc), anchor: .center)
+        }
+        g.fill(Path(CGRect(x: x - 2.3 * sc, y: y + 4.2 * sc, width: 4.6 * sc, height: 0.6 * sc)), with: .color(belt ?? trim))
+        // Arms and glove
+        var arms = Path()
+        arms.move(to: pt(x - 2.1 * sc, y)); arms.addLine(to: pt(x - 2.8 * sc, y + 2.6 * sc))
+        arms.move(to: pt(x + 2.1 * sc, y)); arms.addLine(to: pt(x + 2.8 * sc, y + 2.6 * sc))
+        g.stroke(arms, with: .color(body), style: StrokeStyle(lineWidth: 1 * sc, lineCap: .round))
+        if glove { g.fill(Path(ellipseIn: CGRect(x: x - 4 * sc, y: y + 1.9 * sc, width: 2 * sc, height: 2 * sc)), with: .color(hex("#8a5a2b"))) }
+        // Head, cap with brim and button
+        g.fill(Path(ellipseIn: CGRect(x: x - 1.75 * sc, y: y - 4.45 * sc, width: 3.5 * sc, height: 3.5 * sc)), with: .color(hex("#d9a67c")))
+        g.fill(Path(ellipseIn: CGRect(x: x - 0.5 * sc, y: y - 3.4 * sc, width: 2.2 * sc, height: 2.2 * sc)), with: .color(.black.opacity(0.12)))
+        var capP = Path(); capP.addArc(center: pt(x, y - 3.3 * sc), radius: 1.95 * sc, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false)
+        g.fill(capP, with: .color(cap))
+        g.fill(Path(ellipseIn: CGRect(x: x + 0.6 * sc, y: y - 3.72 * sc, width: 2.8 * sc, height: 0.84 * sc)), with: .color(cap))
+        g.fill(Path(ellipseIn: CGRect(x: x - 1.1 * sc, y: y - 4.9 * sc, width: 1 * sc, height: 1 * sc)), with: .color(.white.opacity(0.35)))
         if let a = bat {
-            var b = Path(); b.move(to: CGPoint(x: x + 1.5 * sc, y: y + 1 * sc)); b.addLine(to: CGPoint(x: x + 1.5 * sc + cos(a) * 11 * sc, y: y + 1 * sc + sin(a) * 11 * sc))
-            g.stroke(b, with: .color(hex("#c9a06a")), style: StrokeStyle(lineWidth: 1.1 * sc, lineCap: .round))
+            let h0 = pt(x + 1.6 * sc, y + 1 * sc)
+            var b = Path(); b.move(to: h0); b.addLine(to: pt(h0.x + cos(a) * 11 * sc, h0.y + sin(a) * 11 * sc))
+            g.stroke(b, with: .color(hex("#c9a06a")), style: StrokeStyle(lineWidth: 1.15 * sc, lineCap: .round))
+            var hl = Path(); hl.move(to: pt(h0.x + cos(a) * 5 * sc, h0.y + sin(a) * 5 * sc)); hl.addLine(to: pt(h0.x + cos(a) * 10.5 * sc, h0.y + sin(a) * 10.5 * sc))
+            g.stroke(hl, with: .color(hex("#e8c48e")), lineWidth: 0.4 * sc)
+            g.fill(Path(ellipseIn: CGRect(x: h0.x - 0.75 * sc, y: h0.y - 0.75 * sc, width: 1.5 * sc, height: 1.5 * sc)), with: .color(capBlue))
         }
     }
 
@@ -185,17 +214,17 @@ private struct Painter {
         for key in World.fielderKeys {
             let p = e.fp[key]!; var yy = p.y
             if key == "cf", let b = e.ball, b.kind == .hr { yy = p.y - min(6, b.t * 4) }
-            player(g, p.x, yy, road.body, road.cap, 0.7, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0)
+            player(g, p.x, yy, road.body, road.cap, 0.75, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0, trim: roadTrim, sock: road.cap, shade: roadShade, glove: true)
         }
         let pk = (e.ball?.kind == .pitch) ? min(1, e.ball!.t * 6) : 0
-        player(g, 104, 179, road.body, road.cap, 0.95, stride: pk > 0 ? -1.2 : 0)
+        player(g, 104, 179, road.body, road.cap, 1.0, stride: pk > 0 ? -1.2 : 0, num: "27", trim: roadTrim, sock: road.cap, shade: roadShade, glove: true)
         for r in e.runners {
             var c = g; c.opacity = r.out ? clamp(r.fade) : 1
-            player(c, r.x, r.y - 9, homeU.body, homeU.cap, 0.8, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, belt: capBlue)
+            player(c, r.x, r.y - 9, homeU.body, homeU.cap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0)
         }
         if e.batterState == "box" || (e.batterBat > 0 && e.batterBat < 1) {
             let a = e.batterBat > 0 ? lerp(-2.2, 0.3, ease(e.batterBat)) : -2.2
-            player(g, 93, 221, homeU.body, homeU.cap, 1.15, belt: capBlue, bat: a)
+            player(g, 93, 221, homeU.body, homeU.cap, 1.2, bat: a, num: "\(e.curB.num)")
         }
         if showMeter { meter(g) }
         crouch(g, 104, 233, road.body, road.cap, 0.95, mitt: true)
