@@ -60,7 +60,7 @@ let myPitches = [MyPitch(k: "FB", n: "Fastball", mph: (93, 98), bx: 0, by: 0, se
 
 struct Pitching { var phase = "aim"; var type = 0; var ax = 0.0, ay = 0.0, mt = 0.0; var prev: Int? = nil }
 
-struct Derby { var outs = 0, hr = 0, best = 0; var over = false, celebrate = false, ready = false; var celebT = 0.0, nextFw = 0.0; var bi = 0; var msg = ""; var pitch: UserPitch? = nil }
+struct Derby { var outs = 0, hr = 0, best = 0; var over = false, celebrate = false, ready = false, beat = false; var celebT = 0.0, nextFw = 0.0; var bi = 0; var msg = ""; var pitch: UserPitch? = nil }
 
 struct UserPitch { let t0, arrive, dur, span: Double; let type: String; let mph: Int; let sweet, w: Double; let b: Batter; var swung = false }
 
@@ -110,6 +110,11 @@ final class GameEngine {
     var pst: Pitching? = nil
     var lastLoc: (x: Double, y: Double, t: Double, res: String)? = nil
     var loseShow = false
+    /// The hitter you picked for the Derby (index into the lineup).
+    var derbyHitter: Int {
+        get { min(8, max(0, Shared.defaults.integer(forKey: "derbyHitter"))) }
+        set { Shared.defaults.set(newValue, forKey: "derbyHitter") }
+    }
     var derby = Derby()
     var playInnings: Int {
         get { let v = Shared.defaults.integer(forKey: "playInnings"); return [3, 5, 9].contains(v) ? v : 3 }
@@ -328,7 +333,7 @@ final class GameEngine {
             if hit { let z = opt.z ?? rnd(); n = z < 0.7 ? 1 : z < 0.95 ? 2 : 3
                 if n == 1 { ty += 14 } else { tx += (f == "cf" ? (rnd() < 0.5 ? -24 : 24) : (f == "lf" ? -12 : 12)); ty = max(128, ty - 4) } }
         }
-        tx = clamp(tx, 12, 196)
+        tx = fair(clamp(tx, 12, 196), ty)
         let home = World.field[f]!
         chase(f, hit ? lerp(home.x, tx, 0.55) : tx, hit ? lerp(home.y, ty - 8, 0.55) : ty - 8, dur)
         let (ftx, fty, fpeak, fn, fhit) = (tx, ty, peak, n, hit)
@@ -343,6 +348,13 @@ final class GameEngine {
             else { emit(.pop); flyTo(146, 192, 0.45, 3, from: P(x: ftx, y: fty)) { [self] in ball = nil; emit(.pop); addAB(); retireBatter(); g.outs += 1; say("Ground out"); endPA() } }
         }
         batterRunner(); wait = 1.2
+    }
+
+    /// Keeps a ball in play inside the foul lines (they run from home plate
+    /// through first and third base).
+    func fair(_ x: Double, _ y: Double, margin: Double = 6) -> Double {
+        let half = max(margin + 1, (232 - y) * 36 / 42)
+        return clamp(x, 104 - half + margin, 104 + half - margin)
     }
 
     func retireBatter() { for i in runners.indices where runners[i].isBatter { runners[i].out = true; runners[i].fade = 1 } }
@@ -451,7 +463,7 @@ final class GameEngine {
 
     // MARK: Home Run Derby (10 outs)
     func derbyReset() {
-        derby = Derby(best: Shared.defaults.integer(forKey: "derbyBest"), bi: Int(rnd() * 9))
+        derby = Derby(best: Shared.defaults.integer(forKey: "derbyBest"), bi: derbyHitter)
         ball = nil; wait = 0.8; flash = 0; runners = []; batterBat = 0; batterState = "box"; camT = World.wide
     }
     func derbyPitch() {
@@ -463,7 +475,7 @@ final class GameEngine {
     func derbySwing() {
         if derby.celebrate { endCelebrate(); return }
         if derby.over { derbyReset(); return }
-        if derby.ready { return }
+        if derby.ready || derby.beat { return }
         guard let p = derby.pitch else { return }
         derby.pitch = nil; batterBat = 0.001; emit(.haptic(.tap))
         let e = now - p.sweet, ae = abs(e), w = p.w, pw = p.b.pow, delay = max(0, p.arrive - now)
@@ -483,7 +495,7 @@ final class GameEngine {
                 emit(.crack)
                 let keys = good ? ["ss", "2b", "3b", "lf", "cf", "rf"] : ["ss", "2b", "3b"]
                 let f = World.field[keys[Int(rnd() * Double(keys.count)) % keys.count]]!
-                flyTo(f.x, f.y + 8, good ? 1.2 : 0.6, good ? 18 : 2, from: P(x: 96, y: 219)) { [self] in ball = nil }
+                flyTo(fair(f.x, f.y + 8), f.y + 8, good ? 1.2 : 0.6, good ? 18 : 2, from: P(x: 96, y: 219)) { [self] in ball = nil }
             }
             wait = 1
         } else {
@@ -570,7 +582,11 @@ final class GameEngine {
             wait -= dt
             if g.mode == "derby" {
                 if wait <= 0 {
-                    if !derby.over && !derby.celebrate { if !derby.ready { derby.ready = true; wait = 1.4 } else { derby.ready = false; derbyPitch(); wait = 99 } }
+                    if !derby.over && !derby.celebrate {
+                        if !derby.ready && !derby.beat { derby.ready = true; derby.msg = ""; wait = 1.0 }
+                        else if derby.ready { derby.ready = false; derby.beat = true; wait = 0.6 }
+                        else { derby.beat = false; derbyPitch(); wait = 99 }
+                    }
                     else { wait = 99 }
                 }
             }

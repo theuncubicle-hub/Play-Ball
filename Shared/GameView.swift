@@ -332,7 +332,7 @@ private struct Painter {
         else { guard e.takeover != nil, !e.g.final, !e.g.top else { return } }
         let p = derby ? e.derby.pitch : e.upitch, b = e.curB
         let left = derby ? "#\(b.num) \(b.name) · \(b.style)" : "#\(b.num) \(b.name) · \(b.style) · \(e.g.b)-\(e.g.s)"
-        let right = p.map { "\($0.type) \($0.mph)" } ?? (derby && !e.derby.msg.isEmpty ? e.derby.msg : "Get ready")
+        let right = p.map { "\($0.type) \($0.mph)" } ?? (derby ? (e.derby.msg.isEmpty ? "" : e.derby.msg) : "Get ready")
         let x = 60.0, y = 197.0, w = 88.0, span = p?.span ?? 1
         g.fill(Path(roundedRect: CGRect(x: x - 4, y: y - 6.5, width: w + 8, height: 15), cornerRadius: 4), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.42)))
         text(g, left, x, y - 1.2, maxW: w * 0.66, size: 5, weight: .semibold, color: .white.opacity(0.95), condensed: false, anchor: .leading)
@@ -415,10 +415,11 @@ private struct Painter {
         }
         if e.loseShow { panel("FINAL", "SF \(e.g.them), LA \(e.g.us)", "Tough loss. Tap for menu."); return }
         if e.g.mode == "derby" {
-            if e.derby.over { panel("\(e.derby.hr) home runs", "Best round: \(e.derby.best)", "Tap to play again"); return }
+            if e.derby.over { panel("\(e.derby.hr) home runs", "Best round: \(e.derby.best)", "Tap to go again · ☰ to change hitter"); return }
             if e.derby.celebrate { pill("Tap to continue", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u); return }
-            pill("HR \(e.derby.hr)  ·  Outs \(e.derby.outs)/10", 16 * u, bg: Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.6), fg: .white, fs: 8 * u)
-            pill(e.derby.ready ? "Get ready" : "Tap to swing", H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.7), fg: .white, fs: 8.5 * u)
+            pill("#\(e.curB.num) \(e.curB.name)  ·  HR \(e.derby.hr)  ·  Outs \(e.derby.outs)/10", 16 * u, bg: Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.6), fg: .white, fs: 7.5 * u)
+            // Only "Get ready" between pitches; nothing covers the plate during a pitch.
+            if e.derby.ready { pill("Get ready", H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.7), fg: .white, fs: 8.5 * u) }
             return
         }
         if e.isPitching {
@@ -433,6 +434,7 @@ private struct Painter {
                 pill(p.phase == "aim" ? "Drag to aim · tap to throw" : "Tap in the gold to release", H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.7), fg: .white, fs: 8 * u)
             }
         }
+        if e.ball?.kind == .hr { return }
         if let b = e.banner { pill(b.text, H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.85), fg: .white, fs: 9 * u) }
         else if e.takeover == nil && e.flash <= 0 && !e.g.final && e.ball?.kind != .hr && e.cam.vw > 200 {
             // quiet hint, no box

@@ -19,7 +19,25 @@ struct ModeMenu: View {
                     .pickerStyle(.segmented)
                     #endif
                 }
-                row("Home Run Derby", "flame.fill", "10 outs. Best round: \(Shared.defaults.integer(forKey: "derbyBest"))", mode: "derby")
+                Section {
+                    NavigationLink {
+                        HitterPicker { i in
+                            engine.derbyHitter = i
+                            engine.start(mode: "derby")
+                            dismiss()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "flame.fill").frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Home Run Derby").font(.headline)
+                                Text("Pick your hitter · 10 outs · Best: \(Shared.defaults.integer(forKey: "derbyBest"))").font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer(minLength: 0)
+                            if engine.g.mode == "derby" { Image(systemName: "checkmark").foregroundStyle(.yellow) }
+                        }
+                    }
+                }
                 row("Full Season", "calendar", "162 games · Game \(engine.g.seasonGame) · \(engine.g.seasonW)-\(engine.g.seasonL)", mode: "season")
             }
             .navigationTitle("Modes")
@@ -45,4 +63,29 @@ struct ModeMenu: View {
             }
         }
     }
+}
+
+
+/// Choose who hits in the Derby. Power hitters homer more; contact hitters
+/// have a bigger sweet spot.
+struct HitterPicker: View {
+    var pick: (Int) -> Void
+    var body: some View {
+        List(0..<9, id: \.self) { i in
+            let b = World.lineup[i]
+            Button { pick(i) } label: {
+                HStack(spacing: 10) {
+                    Text("\(b.num)").font(.system(.body, design: .rounded).weight(.heavy)).frame(width: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(b.name).font(.headline)
+                        Text("\(b.style) · Power \(Int((b.pow * 10).rounded()))/10 · Timing \(timing(b))").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if GameEngine.shared.derbyHitter == i { Image(systemName: "checkmark").foregroundStyle(.yellow) }
+                }
+            }
+        }
+        .navigationTitle("Pick a hitter")
+    }
+    private func timing(_ b: Batter) -> String { b.w >= 0.07 ? "easy" : b.w >= 0.05 ? "medium" : "hard" }
 }
