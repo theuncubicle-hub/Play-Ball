@@ -14,6 +14,12 @@ struct GameState: Codable, Equatable {
     var lineThem = [Int](repeating: 0, count: 9), lineUs = [Int](repeating: 0, count: 9)
     var hitsThem = 0, hitsUs = 0, errThem = 0, errUs = 0
     var ab = [Int](repeating: 0, count: 9), h = [Int](repeating: 0, count: 9), hr = [Int](repeating: 0, count: 9)
+    // Modes: "single", "play" (you bat and pitch), "derby", "season"
+    var mode = "single", N = 9
+    var top = false, vbi = 0, paTop = false
+    var seasonW = 0, seasonL = 0
+    var auto: Bool { mode == "single" || mode == "season" }
+    var seasonGame: Int { seasonW + seasonL + 1 }
 }
 
 struct GameSnapshot: Codable { var ts: Double; var state: GameState }
@@ -37,6 +43,8 @@ enum GameSim {
     /// The state `seconds` after `snap` was saved. Same inputs, same answer.
     static func state(from snap: GameSnapshot, at date: Date) -> GameState {
         var g = snap.state
+        // Play Ball and the Derby wait for you; only auto-play keeps going.
+        guard g.auto else { return g }
         var rng = SplitMix(s: UInt64(max(0, snap.ts * 1000)))
         let end = date.timeIntervalSince1970
         var tp = snap.ts
@@ -47,12 +55,12 @@ enum GameSim {
             if tp >= nextHour {
                 // Top of the hour: the home team goes deep, every time.
                 nextHour += 3600
-                if g.final { g = newGame(&rng) }
+                if g.final { g = newGame(&rng, after: g) }
                 if g.paDone { g.bi = (g.bi + 1) % 9; g.paDone = false }
                 g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hr[g.bi] += 1; g.hitsUs += 1; advance(&g, 4); g.b = 0; g.s = 0; g.paDone = true; walkoff(&g)
                 tp += pitchSeconds * 3; continue
             }
-            if g.final { tp += betweenGames; g = newGame(&rng); continue }
+            if g.final { tp += betweenGames; g = newGame(&rng, after: g); continue }
             pitch(&g, &rng); tp += pitchSeconds
         }
         return g
@@ -60,8 +68,18 @@ enum GameSim {
 
     static func pois(_ m: Double, _ r: inout SplitMix) -> Int { let L = exp(-m); var k = 0; var p = 1.0; repeat { k += 1; p *= r.next() } while p > L; return k - 1 }
 
-    static func newGame(_ r: inout SplitMix) -> GameState {
-        var g = GameState(); let first = pois(0.5, &r); g.them = first; g.lineThem[0] = first; g.hitsThem = first + pois(0.5, &r); return g
+    /// A fresh game in the same mode, carrying the season record forward.
+    static func newGame(_ r: inout SplitMix, after old: GameState) -> GameState {
+        var g = GameState(); let first = pois(0.5, &r); g.them = first; g.lineThem[0] = first; g.hitsThem = first + pois(0.5, &r)
+        carry(&g, from: old); return g
+    }
+
+    static func carry(_ g: inout GameState, from old: GameState) {
+        g.mode = old.mode; g.N = old.N; g.seasonW = old.seasonW; g.seasonL = old.seasonL
+        if old.final && old.mode == "season" {
+            if old.us > old.them { g.seasonW += 1 } else { g.seasonL += 1 }
+            if g.seasonW + g.seasonL >= 162 { g.seasonW = 0; g.seasonL = 0 }
+        }
     }
 
     static func pitch(_ g: inout GameState, _ r: inout SplitMix) {

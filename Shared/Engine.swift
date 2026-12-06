@@ -30,6 +30,16 @@ enum World {
         Batter(num: 9, name: "Hayes", style: "Contact", off: 0.008, w: 0.08, pow: 0.3),
         Batter(num: 18, name: "Moreno", style: "Power", off: -0.018, w: 0.042, pow: 0.9),
         Batter(num: 2, name: "Whitlock", style: "Contact", off: 0.012, w: 0.085, pow: 0.25)]
+    static let vlineup: [Batter] = [
+        Batter(num: 3, name: "Vega", style: "Contact", off: 0, w: 0.07, pow: 0.35),
+        Batter(num: 11, name: "Larkin", style: "Oppo", off: 0, w: 0.06, pow: 0.5),
+        Batter(num: 27, name: "Duarte", style: "Power", off: 0, w: 0.04, pow: 1),
+        Batter(num: 8, name: "Sato", style: "Pull", off: 0, w: 0.05, pow: 0.75),
+        Batter(num: 35, name: "Kimbrough", style: "Power", off: 0, w: 0.045, pow: 0.85),
+        Batter(num: 16, name: "Rios", style: "Contact", off: 0, w: 0.08, pow: 0.3),
+        Batter(num: 4, name: "Pruitt", style: "Oppo", off: 0, w: 0.06, pow: 0.45),
+        Batter(num: 21, name: "Ibarra", style: "Pull", off: 0, w: 0.055, pow: 0.6),
+        Batter(num: 1, name: "Lowe", style: "Contact", off: 0, w: 0.085, pow: 0.25)]
     static let wide = Cam(cx: 104, cy: 124, vw: 208)
     static let boards = Cam(cx: 104, cy: 58, vw: 208)
 }
@@ -40,6 +50,17 @@ struct PitchType { let name: String; let d: (Double, Double); let mph: (Double, 
 let pitchTypes = [PitchType(name: "Fastball", d: (0.42, 0.48), mph: (94, 99), o: 0),
                   PitchType(name: "Slider", d: (0.5, 0.55), mph: (84, 89), o: 0.012),
                   PitchType(name: "Changeup", d: (0.57, 0.62), mph: (79, 84), o: 0.02)]
+
+/// Your pitches in Play Ball.
+struct MyPitch { let k: String; let n: String; let mph: (Double, Double); let bx: Double; let by: Double; let seq: Double }
+let myPitches = [MyPitch(k: "FB", n: "Fastball", mph: (93, 98), bx: 0, by: 0, seq: 0),
+                 MyPitch(k: "SL", n: "Slider", mph: (83, 88), bx: 3.2, by: 0.8, seq: 0.06),
+                 MyPitch(k: "CH", n: "Changeup", mph: (80, 85), bx: -0.8, by: 2, seq: 0.08),
+                 MyPitch(k: "CB", n: "Curveball", mph: (74, 79), bx: -1, by: 4, seq: 0.07)]
+
+struct Pitching { var phase = "aim"; var type = 0; var ax = 0.0, ay = 0.0, mt = 0.0; var prev: Int? = nil }
+
+struct Derby { var outs = 0, hr = 0, best = 0; var over = false, celebrate = false, ready = false; var celebT = 0.0, nextFw = 0.0; var bi = 0; var msg = ""; var pitch: UserPitch? = nil }
 
 struct UserPitch { let t0, arrive, dur, span: Double; let type: String; let mph: Int; let sweet, w: Double; let b: Batter; var swung = false }
 
@@ -86,6 +107,14 @@ final class GameEngine {
     var winShow: (t: Double, next: Double)? = nil
     var events: [GameEvent] = []
     let city = "LOS ANGELES"
+    var pst: Pitching? = nil
+    var lastLoc: (x: Double, y: Double, t: Double, res: String)? = nil
+    var loseShow = false
+    var derby = Derby()
+    var playInnings: Int {
+        get { let v = Shared.defaults.integer(forKey: "playInnings"); return [3, 5, 9].contains(v) ? v : 3 }
+        set { Shared.defaults.set(newValue, forKey: "playInnings") }
+    }
     private var lastWall: Date? = nil
 
     static let shared = GameEngine()
@@ -128,25 +157,57 @@ final class GameEngine {
     }
     var onPublish: ((Data) -> Void)? = nil
 
-    var curB: Batter { World.lineup[g.bi % 9] }
+    var curB: Batter { g.mode == "derby" ? World.lineup[derby.bi % 9] : g.top ? World.vlineup[g.vbi % 9] : World.lineup[g.bi % 9] }
+    var isPitching: Bool { g.mode == "play" && g.top && !g.final && pst != nil }
+    var modeTitle: String {
+        switch g.mode {
+        case "play": return "Play Ball · \(g.N) innings"
+        case "derby": return "Home Run Derby"
+        case "season": return "Season · Game \(g.seasonGame) · \(g.seasonW)-\(g.seasonL)"
+        default: return "Single Game"
+        }
+    }
+
+    /// Switch modes from the menu. Play Ball takes 3, 5 or 9 innings.
+    func start(mode: String, innings: Int? = nil) {
+        if let innings { playInnings = innings }
+        g.mode = mode; g.final = false
+        newGame(fresh: true)
+        forcePublish()
+    }
     var isNight: Bool { sky.isNight() }
 
     func emit(_ e: GameEvent) { events.append(e) }
     func say(_ t: String) { banner = Banner(text: t) }
     func later(_ s: Double, _ fn: @escaping () -> Void) { queue.append((s, fn)) }
 
-    func newGame() {
-        winShow = nil; takeover = nil; upitch = nil
-        g = GameState(); ft = [:]; parts = []; flash = 0; ball = nil; camT = World.wide
-        let first = pois(0.5); g.them += first; g.lineThem[0] = first; g.hitsThem += first + pois(0.5)
+    func newGame(fresh: Bool = false) {
+        winShow = nil; loseShow = false; upitch = nil; pst = nil; lastLoc = nil
+        let old = g
+        let doneBefore = old.seasonW + old.seasonL
+        g = GameState(); ft = [:]; parts = []; flash = 0; slamT = 0; ball = nil; camT = World.wide
+        GameSim.carry(&g, from: fresh ? GameState(mode: old.mode, seasonW: old.seasonW, seasonL: old.seasonL) : old)
+        if old.mode == "season" && old.final && !fresh && g.seasonW + g.seasonL == 0 && doneBefore >= 161 {
+            later(2) { [self] in say("Season complete: \(old.seasonW + (old.us > old.them ? 1 : 0))-\(old.seasonL + (old.us > old.them ? 0 : 1))") }
+        }
+        if g.mode == "play" { g.N = playInnings; g.top = true } else { g.N = 9 }
+        takeover = g.mode == "play" ? (0, true) : nil
+        if g.mode != "play" { let first = pois(0.5); g.them += first; g.lineThem[0] = first; g.hitsThem += first + pois(0.5) }
         runners = []; batterBat = 0; batterState = "box"; queue = []; wait = 1.2
+        if g.mode == "derby" { derbyReset() }
+        if g.mode == "play" { later(0.6) { [self] in say("Top 1: you're pitching") } }
+    }
+
+    func addAB(hit: Bool = false, hr: Bool = false) {
+        if g.top { if hit { g.hitsThem += 1 }; return }
+        g.ab[g.bi] += 1; if hit { g.h[g.bi] += 1; g.hitsUs += 1 }; if hr { g.hr[g.bi] += 1 }
     }
 
     func pois(_ m: Double) -> Int { let L = exp(-m); var k = 0; var p = 1.0; repeat { k += 1; p *= rnd() } while p > L; return k - 1 }
 
     // MARK: plays
-    func throwPitch(_ dur: Double) {
-        ball = Ball(kind: .pitch, dur: dur, x: 104, y: 183, r: 1.6, ex: 96, ey: 220)
+    func throwPitch(_ dur: Double, ex: Double = 96, ey: Double = 220, bx: Double = 0, by: Double = 0) {
+        ball = Ball(kind: .pitch, dur: dur, x: 104, y: 183, r: 1.6, ex: ex, ey: ey, bx: bx, by: by)
         batterBat = 0; batterState = "box"; ft = [:]
         emit(.whoosh)
     }
@@ -190,7 +251,8 @@ final class GameEngine {
         var bi = runners.firstIndex(where: { $0.isBatter && !$0.out })
         if bi == nil { runners.append(Runner(base: 0, x: 96, y: 230)); bi = runners.count - 1; if walk { batterState = "walk" } }
         runners[bi!].isBatter = false; runners[bi!].base = 0; runTo(bi!, n >= 4 ? 4 : n)
-        g.bases = nb; g.us += runs; g.lineUs[min(8, g.inn - 1)] += runs
+        g.bases = nb
+        if g.top { g.them += runs; g.lineThem[min(8, g.inn - 1)] += runs } else { g.us += runs; g.lineUs[min(8, g.inn - 1)] += runs }
         return runs
     }
 
@@ -201,9 +263,11 @@ final class GameEngine {
     }
 
     func nextPitch() {
-        if g.final { return }
+        if g.final || g.mode == "derby" { return }
         publish()
-        if g.paDone { g.bi = (g.bi + 1) % 9; g.paDone = false }
+        if g.paDone { if g.paTop { g.vbi = (g.vbi + 1) % 9 } else { g.bi = (g.bi + 1) % 9 }; g.paDone = false }
+        if g.mode == "play" && g.top { if pst == nil { pst = Pitching() } else { pst!.phase = "aim" }; wait = 99; return }
+        if g.mode == "play" && takeover == nil { takeover = (0, true) }
         let big = forceHR; forceHR = false
         if big {
             throwPitch(0.5)
@@ -236,13 +300,13 @@ final class GameEngine {
     struct HitOpt { var hit: Bool? = nil; var fly: Bool? = nil; var z: Double? = nil }
 
     func resolve(_ res: String, _ opt: HitOpt = HitOpt()) {
-        if res == "hr" { batterBat = 0.001; emit(.crack); hrBall(false); homeRunShow(false); return }
+        if res == "hr" { batterBat = 0.001; emit(.crack); hrBall(false); if g.top { visitorHR() } else { homeRunShow(false) }; return }
         if res == "ball" || res == "take" || res == "whiff" {
             if res == "whiff" { batterBat = 0.001 }
             ball = nil; emit(.pop)
             if res == "ball" { g.b += 1 } else { g.s += 1 }
-            if g.b >= 4 { g.b = 0; g.s = 0; g.paDone = true; advance(1, walk: true); say("Walk"); wait = 1.6; checkWalkoff() }
-            else if g.s >= 3 { g.ab[g.bi] += 1; g.outs += 1; g.b = 0; g.s = 0; g.paDone = true; say("Strikeout"); emit(.cheer(0.09, 1.2)); wait = 1.8; endPA() }
+            if g.b >= 4 { g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top; advance(1, walk: true); say("Walk"); wait = 1.6; checkWalkoff() }
+            else if g.s >= 3 { addAB(); g.outs += 1; g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top; say("Strikeout"); emit(.cheer(0.09, 1.2)); wait = 1.8; endPA() }
             else { wait = 1.8 + rnd() }
             return
         }
@@ -251,7 +315,7 @@ final class GameEngine {
             flyTo(rnd() < 0.5 ? 14 : 194, 176, 1.0, 25, from: P(x: 96, y: 219)) { [self] in ball = nil }
             wait = 2.2; return
         }
-        batterBat = 0.001; emit(.crack); emit(.haptic(.tap)); g.b = 0; g.s = 0; g.paDone = true
+        batterBat = 0.001; emit(.crack); emit(.haptic(.tap)); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
         var q = rnd(); var hit: Bool; var n = 1; var tx: Double, ty: Double, peak: Double, dur: Double; let f: String
         if opt.fly == true { q = 0.9 }; if opt.fly == false { q = 0.1 }
         if q < 0.46 {
@@ -270,13 +334,13 @@ final class GameEngine {
         let (ftx, fty, fpeak, fn, fhit) = (tx, ty, peak, n, hit)
         flyTo(tx, ty, dur, peak, from: P(x: 96, y: 219)) { [self] in
             if fhit {
-                g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hitsUs += 1
+                addAB(hit: true)
                 advance(fn); say(["Single", "Double", "Triple"][fn - 1]); emit(.cheer(0.16, 1.6)); chase(f, ftx, fty - 8, 0.6)
                 later(0.6) { [self] in flyTo(104, 176, 0.7, 6, from: P(x: ftx, y: fty)) { [self] in ball = nil } }
                 checkWalkoff()
-            } else if fpeak > 10 { ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Fly out"); endPA() }
-            else if f == "1b" { ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Ground out"); endPA() }
-            else { emit(.pop); flyTo(146, 192, 0.45, 3, from: P(x: ftx, y: fty)) { [self] in ball = nil; emit(.pop); g.ab[g.bi] += 1; retireBatter(); g.outs += 1; say("Ground out"); endPA() } }
+            } else if fpeak > 10 { ball = nil; emit(.pop); addAB(); retireBatter(); g.outs += 1; say("Fly out"); endPA() }
+            else if f == "1b" { ball = nil; emit(.pop); addAB(); retireBatter(); g.outs += 1; say("Ground out"); endPA() }
+            else { emit(.pop); flyTo(146, 192, 0.45, 3, from: P(x: ftx, y: fty)) { [self] in ball = nil; emit(.pop); addAB(); retireBatter(); g.outs += 1; say("Ground out"); endPA() } }
         }
         batterRunner(); wait = 1.2
     }
@@ -285,8 +349,17 @@ final class GameEngine {
 
     func endPA() {
         guard g.outs >= 3 else { return }
-        g.outs = 0; g.paDone = true; g.bases = [false, false, false]
+        g.outs = 0; g.paDone = true; g.paTop = g.top; g.bases = [false, false, false]
         for i in runners.indices where !runners[i].out { runners[i].out = true; runners[i].fade = 1 }
+        if g.mode == "play" {
+            pst = nil
+            if g.top {
+                if g.inn >= g.N && g.us > g.them { endGame(); return }
+                g.top = false; let inn = g.inn; later(1.4) { [self] in say("Bottom \(inn): you're batting") }; wait = 3.2; return
+            }
+            if g.inn >= g.N && g.us != g.them { endGame(); return }
+            g.inn += 1; g.top = true; let inn = g.inn; later(1.4) { [self] in say("Top \(inn): you're pitching") }; wait = 3.2; return
+        }
         if g.inn >= 9 && g.us != g.them { endGame(); return }
         g.inn += 1; let add = pois(0.5); g.them += add
         if g.inn <= 9 { g.lineThem[g.inn - 1] = add }; g.hitsThem += add + pois(0.5); if rnd() < 0.08 { g.errUs += 1 }
@@ -296,7 +369,7 @@ final class GameEngine {
     }
 
     func checkWalkoff() {
-        if g.inn >= 9 && g.us > g.them && !g.walk {
+        if !g.top && g.inn >= g.N && g.us > g.them && !g.walk {
             g.walk = true
             later(1.8) { [self] in say("Walk-off!"); emit(.cheer(0.3, 3)) }
             later(4) { [self] in endGame() }
@@ -305,16 +378,17 @@ final class GameEngine {
 
     func endGame() {
         if g.final { return }
-        takeover = nil; upitch = nil; g.final = true; say("Final"); publish()
+        takeover = nil; upitch = nil; pst = nil; g.final = true; say("Final"); publish()
         let won = g.us > g.them
         if won { later(1.6) { [self] in winShow = (0, 0); camT = World.wide; emit(.cheer(0.4, 8)); emit(.haptic(.win)) } }
-        later(won ? 14 : 7) { [self] in winShow = nil; newGame() }
+        if g.mode == "play" { if !won { later(1.8) { [self] in loseShow = true } } }
+        else { later(won ? 14 : 7) { [self] in winShow = nil; newGame() } }
     }
 
     func homeRunShow(_ big: Bool) {
         let n = 1 + g.bases.filter { $0 }.count, slam = n == 4
-        g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hr[g.bi] += 1; g.hitsUs += 1
-        advance(4); g.b = 0; g.s = 0; g.paDone = true
+        addAB(hit: true, hr: true)
+        advance(4); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
         let L = big ? 2.05 : 1.6
         later(L) { [self] in
             camT = World.boards; emit(.cheer(slam ? 0.5 : 0.38, slam ? 10 : big ? 7 : 5))
@@ -326,6 +400,104 @@ final class GameEngine {
         else { let count = big ? 18 : 10; for i in 0..<count { later(L - 0.35 + Double(i) * (big ? 0.22 : 0.28)) { [self] in launch() } } }
         later(L + (slam ? 7.4 : big ? 4.4 : 3.4)) { [self] in camT = World.wide }
         batterState = "trot"; wait = 1.5
+    }
+
+    func visitorHR() {
+        let n = 1 + g.bases.filter { $0 }.count
+        addAB(hit: true, hr: true); advance(4); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
+        later(1.7) { [self] in say(n > 1 ? "SF \(n)-run homer" : "SF home run"); camT = World.wide; emit(.cheer(0.07, 1)) }
+        batterState = "trot"; wait = 1.5
+    }
+
+    // MARK: Play Ball pitching
+    func selectPitch(_ i: Int) { if pst?.phase == "aim" { pst!.type = i; emit(.haptic(.tap)) } }
+    func aim(from start: (Double, Double), dx: Double, dy: Double) {
+        guard pst?.phase == "aim" else { return }
+        pst!.ax = clamp(start.0 + dx / 19, -1.7, 1.7); pst!.ay = clamp(start.1 - dy / 19, -1.7, 1.7)
+    }
+    func pitchTap() {
+        guard var p = pst, !g.final else { return }
+        if p.phase == "aim" { p.phase = "meter"; p.mt = 0; pst = p } else if p.phase == "meter" { releasePitch() }
+    }
+    func releasePitch() {
+        guard var p = pst, p.phase == "meter" else { return }
+        let m = clamp(p.mt), acc = clamp(1 - abs(m - 0.7) / 0.3), T = myPitches[p.type], b = curB
+        let e = 0.12 + (1 - acc) * 0.85
+        var lx = p.ax + (rnd() - 0.5) * 2 * e, ly = p.ay + (rnd() - 0.5) * 2 * e
+        if acc < 0.35 && rnd() < 0.5 { lx *= 0.35; ly *= 0.35 }
+        let mph = Int(lerp(T.mph.0, T.mph.1, acc * 0.7 + rnd() * 0.3).rounded()), dur = lerp(0.62, 0.42, (Double(mph) - 74) / 24)
+        let inZ = abs(lx) <= 1 && abs(ly) <= 1, edge = max(abs(lx), abs(ly)), cd = hypot(lx, ly)
+        let seqB = (p.prev != nil && p.prev != p.type) ? T.seq : 0, two = g.s == 2
+        let swP = inZ ? 0.66 + (two ? 0.14 : 0) : max(0.04, 0.34 - (edge - 1) * 0.55 + (two ? 0.12 : 0) + seqB)
+        var res: String; var o = HitOpt()
+        if rnd() < swP {
+            var cP = inZ ? 0.9 - cd * 0.12 : 0.52 - (edge - 1) * 0.7
+            if p.type != 0 { cP -= 0.04 }; cP -= seqB; cP -= acc * 0.06
+            if rnd() > cP { res = "whiff" }
+            else if rnd() < 0.36 + min(0.2, edge * 0.1) { res = "foul" }
+            else {
+                let q = max(0, 1 - cd / 1.45) * (acc < 0.35 ? 1.25 : 1)
+                if rnd() < b.pow * 0.11 * q * q * (p.type != 0 ? 0.7 : 1) { res = "hr" }
+                else { res = "inplay"; o = HitOpt(hit: rnd() < 0.2 + 0.28 * q, fly: rnd() < 0.4 + 0.3 * b.pow) }
+            }
+        } else { res = inZ ? "take" : "ball" }
+        let sum = ["ball": "Ball", "take": "Called strike", "whiff": "Swinging strike", "foul": "Foul ball"][res]
+        lastLoc = (lx, ly, 2.2, res); p.prev = p.type; p.phase = "wait"; pst = p
+        throwPitch(dur, ex: 100 + clamp(lx, -2, 2) * 4.5, ey: 221 - clamp(ly, -2, 2) * 3, bx: T.bx, by: T.by)
+        emit(.haptic(.tap))
+        let rr = res, oo = o
+        later(dur) { [self] in if let sum { say(sum) }; resolve(rr, oo) }
+    }
+
+    // MARK: Home Run Derby (10 outs)
+    func derbyReset() {
+        derby = Derby(best: Shared.defaults.integer(forKey: "derbyBest"), bi: Int(rnd() * 9))
+        ball = nil; wait = 0.8; flash = 0; runners = []; batterBat = 0; batterState = "box"; camT = World.wide
+    }
+    func derbyPitch() {
+        let p = makePitch(curB); derby.pitch = p; throwPitch(p.dur)
+        later(p.dur + 0.12) { [self] in
+            if derby.pitch != nil { emit(.pop); ball = nil; derby.msg = "Taken"; derby.pitch = nil; wait = 0.8 }
+        }
+    }
+    func derbySwing() {
+        if derby.celebrate { endCelebrate(); return }
+        if derby.over { derbyReset(); return }
+        if derby.ready { return }
+        guard let p = derby.pitch else { return }
+        derby.pitch = nil; batterBat = 0.001; emit(.haptic(.tap))
+        let e = now - p.sweet, ae = abs(e), w = p.w, pw = p.b.pow, delay = max(0, p.arrive - now)
+        if now < p.arrive - 0.2 {
+            derby.outs += 1; derby.msg = "Way early: out"; later(delay) { [self] in emit(.pop); ball = nil }; wait = 1
+        } else if (ae <= w * 0.5 && rnd() < 0.55 + 0.45 * pw) || (ae <= w && rnd() < 0.25 * pw) {
+            derby.hr += 1; derby.msg = "Home run!"
+            later(delay) { [self] in
+                emit(.crack); hrBall(false); emit(.cheer(0.3, 2.5)); emit(.haptic(.homer))
+                later(1.6) { [self] in camT = World.boards; derby.celebrate = true; derby.celebT = 0; derby.nextFw = 0; emit(.haptic(.hit)) }
+            }
+            wait = 99; return
+        } else if ae <= w * 2.2 {
+            derby.outs += 1; derby.msg = ae <= w ? "Line drive: out" : e < 0 ? "Pulled foul: out" : "Weak grounder: out"
+            let good = ae <= w
+            later(delay) { [self] in
+                emit(.crack)
+                let keys = good ? ["ss", "2b", "3b", "lf", "cf", "rf"] : ["ss", "2b", "3b"]
+                let f = World.field[keys[Int(rnd() * Double(keys.count)) % keys.count]]!
+                flyTo(f.x, f.y + 8, good ? 1.2 : 0.6, good ? 18 : 2, from: P(x: 96, y: 219)) { [self] in ball = nil }
+            }
+            wait = 1
+        } else {
+            derby.outs += 1; derby.msg = "Swing and miss: out"; later(delay) { [self] in emit(.pop); ball = nil }; wait = 1
+        }
+        if derby.outs >= 10 { endDerby() }
+    }
+    func endCelebrate() {
+        derby.celebrate = false; flash = 0; crowdT = 1; camT = World.wide; derby.ready = false; wait = 0.9
+        if derby.outs >= 10 { endDerby() }
+    }
+    func endDerby() {
+        derby.over = true
+        if derby.hr > derby.best { derby.best = derby.hr; Shared.defaults.set(derby.hr, forKey: "derbyBest") }
     }
 
     func launch(_ lo: Double = -48, _ hi: Double = 30) {
@@ -359,12 +531,16 @@ final class GameEngine {
         later(max(0, p.arrive - now)) { [self] in resolve(rr, oo) }
     }
 
-    func tap() {
-        if winShow != nil { winShow = nil; newGame(); return }
-        if flash > 0 && !(ball?.kind == .hr) { flash = 0; slamT = 0; camT = World.wide; crowdT = min(crowdT, 1); return }
-        if g.final { return }
-        if takeover == nil { takeover = (0, false); say("You're up: tap to swing"); return }
+    /// A tap on the field. Returns true when the menu should open.
+    @discardableResult func tap() -> Bool {
+        if g.mode == "derby" { derbySwing(); return false }
+        if let w = winShow { if g.mode == "play" { return w.t >= 1.2 }; winShow = nil; newGame(); return false }
+        if loseShow { return true }
+        if flash > 0 && !(ball?.kind == .hr) { flash = 0; slamT = 0; camT = World.wide; crowdT = min(crowdT, 1); return false }
+        if g.final || g.top { return false }
+        if takeover == nil { takeover = (0, false); say("You're up: tap to swing"); return false }
         userSwing()
+        return false
     }
 
     // MARK: frame
@@ -378,7 +554,7 @@ final class GameEngine {
 
         let cal = Calendar.current
         let minute = cal.component(.minute, from: date), second = cal.component(.second, from: date), hour = cal.component(.hour, from: date)
-        if minute == 0 && second < 5 && lastHourHR != hour { lastHourHR = hour; if g.final { winShow = nil; newGame() }; forceHR = true; wait = min(wait, 0.3) }
+        if minute == 0 && second < 5 && lastHourHR != hour && g.mode != "derby" { lastHourHR = hour; if g.final { winShow = nil; newGame() }; forceHR = true; wait = min(wait, 0.3) }
 
         if winShow != nil { winShow!.t += dt; crowdT = max(crowdT, 1.2); if winShow!.t >= winShow!.next { launch(6, 62); winShow!.next += 0.33 } }
 
@@ -390,11 +566,23 @@ final class GameEngine {
             pendingSnapshot = nil
             if p.ts > lastTs + 0.5 { catchUp(from: p); say("Picked up the game: \(g.inn.ordinal) inning") }
         }
-        if winShow == nil && ball == nil && queue.isEmpty {
+        if winShow == nil && !loseShow && ball == nil && queue.isEmpty {
             wait -= dt
+            if g.mode == "derby" {
+                if wait <= 0 {
+                    if !derby.over && !derby.celebrate { if !derby.ready { derby.ready = true; wait = 1.4 } else { derby.ready = false; derbyPitch(); wait = 99 } }
+                    else { wait = 99 }
+                }
+            }
             // Never pitch while a pop-up is on screen: it would hide the timing.
-            if wait <= 0 && !g.final && banner == nil { nextPitch(); wait = 99 }
+            else if wait <= 0 && !g.final && banner == nil { nextPitch(); wait = 99 }
         }
+        if derby.celebrate && g.mode == "derby" {
+            derby.celebT += dt; flash = max(flash, 0.5); crowdT = max(crowdT, 1.2)
+            if derby.celebT >= derby.nextFw { launch(); derby.nextFw += 0.3 }
+        }
+        if pst?.phase == "meter" { pst!.mt += dt / 1.05; if pst!.mt >= 1.08 { releasePitch() } }
+        if let l = lastLoc { lastLoc = l.t - dt > 0 ? (l.x, l.y, l.t - dt, l.res) : nil }
 
         if var b = ball {
             b.t += dt; let k = clamp(b.t / b.dur)

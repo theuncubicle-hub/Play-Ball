@@ -44,7 +44,7 @@ struct HomeView: View {
                         BoxScoreView()
                         BatterCardView()
                         // The field fills all the space left; extra height becomes sky.
-                        GameView(sky: sky)
+                        GameView(sky: sky, onMenu: { showMenu = true })
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: 18))
                     }
@@ -54,11 +54,11 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .sheet(isPresented: $showMenu) { ModesSheet().presentationDetents([.medium]) }
+        .sheet(isPresented: $showMenu) { ModeMenu().presentationDetents([.medium, .large]) }
     }
 
     private var field: some View {
-        GameView(sky: sky)
+        GameView(sky: sky, onMenu: { showMenu = true })
             .aspectRatio(208.0 / 256.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 18))
     }
@@ -72,7 +72,9 @@ struct HomeView: View {
         HStack {
             circleButton("line.3.horizontal") { showMenu = true }
             Spacer()
-            Text("Single Game · Los Angeles").font(.headline)
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                Text(GameEngine.shared.modeTitle).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+            }
             Spacer()
             circleButton("gearshape.fill") { showSettings = true }
         }
@@ -129,14 +131,16 @@ struct BoxScoreView: View {
 struct BatterCardView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            let e = GameEngine.shared, g = e.g, i = g.bi % 9, b = World.lineup[i], info = lineupInfo[i]
+            let e = GameEngine.shared, g = e.g, i = g.bi % 9, info = lineupInfo[i]
+            let b = e.curB, visiting = g.top && g.mode == "play"
+            let derby = g.mode == "derby"
             HStack(spacing: 12) {
                 Text("\(b.num)").font(.system(size: 20, weight: .heavy))
                     .frame(width: 46, height: 46)
                     .background(RoundedRectangle(cornerRadius: 11).fill(Color(red: 0.086, green: 0.26, blue: 0.494)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(b.name) · \(info.pos)").font(.system(size: 17, weight: .bold))
-                    Text("\(g.h[i]) for \(g.ab[i]) today · .\(info.avg) AVG · \(info.hr + g.hr[i]) HR").font(.footnote).foregroundStyle(muted)
+                    Text(visiting ? "Pitching to \(b.name) · SF" : derby ? "\(b.name) · Derby" : "\(b.name) · \(info.pos)").font(.system(size: 17, weight: .bold))
+                    Text(visiting ? "\(b.style) hitter · you're on the mound" : derby ? "\(e.derby.hr) HR · \(e.derby.outs) of 10 outs · best \(e.derby.best)" : "\(g.h[i]) for \(g.ab[i]) today · .\(info.avg) AVG · \(info.hr + g.hr[i]) HR").font(.footnote).foregroundStyle(muted)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
@@ -146,21 +150,6 @@ struct BatterCardView: View {
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 14).fill(panel))
-        }
-    }
-}
-
-struct ModesSheet: View {
-    var body: some View {
-        NavigationStack {
-            List {
-                Label("Single Game", systemImage: "baseball.fill").badge("Playing")
-                Label("Play Ball (you bat and pitch)", systemImage: "figure.baseball").foregroundStyle(.secondary).badge("Next build")
-                Label("Home Run Derby", systemImage: "flame.fill").foregroundStyle(.secondary).badge("Next build")
-                Label("Full Season", systemImage: "calendar").foregroundStyle(.secondary).badge("Next build")
-            }
-            .navigationTitle("Modes")
-            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

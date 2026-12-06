@@ -4,31 +4,66 @@ import SwiftUI
 /// fireworks, crowd and players.
 struct GameView: View {
     var engine: GameEngine = .shared
-    @State private var touching = false
     var sky: SkyMode
     var showMeter = true
+    var onMenu: () -> Void = {}
+    @State private var touching = false
+    @State private var consumed = false
+    @State private var moved = false
+    @State private var aimStart = (0.0, 0.0)
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
-            Canvas { g, size in
-                engine.sky = sky
-                engine.step(to: tl.date)
-                SoundBoard.shared.handle(&engine.events, now: engine.now)
-                Painter(e: engine, size: size, date: tl.date, showMeter: showMeter).draw(&g)
-            }
-        }
-        .contentShape(Rectangle())
-        // Fire on touch-down (not lift) so swings feel instant.
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard !touching else { return }
-                    touching = true
-                    engine.tap(); SoundBoard.shared.wake()
+        GeometryReader { geo in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+                Canvas { g, size in
+                    engine.sky = sky
+                    engine.step(to: tl.date)
+                    SoundBoard.shared.handle(&engine.events, now: engine.now)
+                    Painter(e: engine, size: size, date: tl.date, showMeter: showMeter).draw(&g)
                 }
-                .onEnded { _ in touching = false }
-        )
+            }
+            .contentShape(Rectangle())
+            // Fire on touch-down (not lift) so swings feel instant. When you're
+            // pitching, a drag aims and a tap starts / stops the power bar.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let size = geo.size
+                        if !touching {
+                            touching = true; moved = false; consumed = false
+                            SoundBoard.shared.wake()
+                            if engine.isPitching {
+                                if let i = pitchButtonIndex(at: v.startLocation, size: size) { engine.selectPitch(i); consumed = true }
+                                else if engine.pst?.phase == "meter" { engine.releasePitch(); consumed = true }
+                                else { aimStart = (engine.pst?.ax ?? 0, engine.pst?.ay ?? 0) }
+                            } else {
+                                if engine.tap() { onMenu() }
+                                consumed = true
+                            }
+                            return
+                        }
+                        guard !consumed, engine.isPitching else { return }
+                        let k = size.width / 208
+                        if hypot(v.translation.width, v.translation.height) > 6 { moved = true }
+                        if moved { engine.aim(from: aimStart, dx: v.translation.width / k, dy: v.translation.height / k) }
+                    }
+                    .onEnded { _ in
+                        if !consumed && !moved && engine.isPitching { engine.pitchTap() }
+                        touching = false
+                    }
+            )
+        }
     }
+}
+
+/// The FB / SL / CH / CB buttons down the right edge while you pitch.
+func pitchButtonRects(_ size: CGSize) -> [CGRect] {
+    let u = size.width / 200, w = 30 * u, h = 20 * u, gap = 5 * u
+    let x = size.width - w - 6 * u, y0 = size.height * 0.5
+    return (0..<4).map { CGRect(x: x, y: y0 + Double($0) * (h + gap), width: w, height: h) }
+}
+func pitchButtonIndex(at p: CGPoint, size: CGSize) -> Int? {
+    pitchButtonRects(size).firstIndex { $0.insetBy(dx: -6, dy: -3).contains(p) }
 }
 
 private let hexL: [P] = [P(x: 24, y: 62), P(x: 88, y: 62), P(x: 93, y: 76), P(x: 88, y: 90), P(x: 24, y: 90), P(x: 19, y: 76)]
@@ -47,6 +82,7 @@ private func hex(_ s: String) -> Color {
 }
 private let nightPal = ["#ffd24a", "#ff5a6a", "#5ad1ff", "#ffffff", "#c9a8ff", "#78ffa0", "#ff9a3c"].map(hex)
 private let dayPal = ["#e6283c", "#ffaa00", "#c81ea0", "#143cc8", "#ff6a00", "#00965a"].map(hex)
+private let muted = hex("#b7c3d9")
 private let gold = hex("#f2c230"), navy = hex("#0d2c5a"), capBlue = hex("#16427e")
 private let roadTrim = hex("#f26b1f"), roadShade = hex("#9a9aa0")
 private let road = (body: hex("#b9b9be"), cap: hex("#1a1a1a")), homeU = (body: hex("#fafafa"), cap: hex("#16427e"))
@@ -184,10 +220,13 @@ private struct Painter {
         // Wall line score
         g.fill(Path(CGRect(x: 64, y: 114.5, width: 80, height: 6)), with: .color(navy))
         let s = e.g
-        let cells = e.slamT > 0 ? ["GRAND SLAM!", "LA \(s.us)", "SF \(s.them)"] : s.final ? ["FINAL", "LA \(s.us)", "SF \(s.them)"] : ["LA \(s.us)", "SF \(s.them)", "BOT \(s.inn)", "\(s.outs) OUT", "\(s.b)-\(s.s)"]
+        let cells = e.slamT > 0 ? ["GRAND SLAM!", "LA \(s.us)", "SF \(s.them)"]
+            : s.mode == "derby" ? ["HR \(e.derby.hr)", "OUTS \(e.derby.outs)/10", "BEST \(e.derby.best)"]
+            : s.final ? ["FINAL", "LA \(s.us)", "SF \(s.them)"]
+            : ["LA \(s.us)", "SF \(s.them)", "\(s.top ? "TOP" : "BOT") \(s.inn)", "\(s.outs) OUT", "\(s.b)-\(s.s)"]
         let cw = 78.0 / Double(cells.count)
         for (i, c) in cells.enumerated() {
-            text(g, c, 65 + cw * Double(i) + cw / 2, 117.75, maxW: cw - 2.2, size: 3.4, weight: .semibold, color: (i == 0 && !s.final) ? gold : .white, condensed: false)
+            text(g, c, 65 + cw * Double(i) + cw / 2, 117.75, maxW: cw - 2.2, size: 3.4, weight: .semibold, color: (i == (s.top ? 1 : 0) && !s.final && s.mode != "derby") ? gold : .white, condensed: false)
         }
         // Date on the center pavilion
         let df = DateFormatter(); df.dateFormat = "EEE"
@@ -226,24 +265,30 @@ private struct Painter {
             if night { for _ in 0..<10 where rnd() < 0.5 { let x = rnd() * 208; if x > 90 && x < 118 { continue }; g.fill(Path(CGRect(x: x, y: 102 + rnd() * 10, width: 0.7, height: 0.7)), with: .color(.white.opacity(0.95))) } }
         }
 
-        // Players
+        // Players: in the top half of Play Ball the home team is in the field.
+        let top = e.g.top && e.g.mode == "play"
+        let fBody = top ? homeU.body : road.body, fCap = top ? homeU.cap : road.cap
+        let fTrim = top ? capBlue : roadTrim, fSock = top ? capBlue : road.cap, fShade = top ? hex("#d9dbe2") : roadShade
+        let bBody = top ? road.body : homeU.body, bCap = top ? road.cap : homeU.cap
+        let bTrim = top ? roadTrim : capBlue, bSock = top ? road.cap : capBlue, bShade = top ? roadShade : hex("#d9dbe2")
         for key in World.fielderKeys {
             let p = e.fp[key]!; var yy = p.y
             if key == "cf", let b = e.ball, b.kind == .hr { yy = p.y - min(6, b.t * 4) }
-            player(g, p.x, yy, road.body, road.cap, 0.75, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0, trim: roadTrim, sock: road.cap, shade: roadShade, glove: true)
+            player(g, p.x, yy, fBody, fCap, 0.75, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0, trim: fTrim, sock: fSock, shade: fShade, glove: true)
         }
         let pk = (e.ball?.kind == .pitch) ? min(1, e.ball!.t * 6) : 0
-        player(g, 104, 179, road.body, road.cap, 1.0, stride: pk > 0 ? -1.2 : 0, num: "27", trim: roadTrim, sock: road.cap, shade: roadShade, glove: true)
+        player(g, 104, 179, fBody, fCap, 1.0, stride: pk > 0 ? -1.2 : 0, num: top ? "50" : "27", trim: fTrim, sock: fSock, shade: fShade, glove: true)
         for r in e.runners {
             var c = g; c.opacity = r.out ? clamp(r.fade) : 1
-            player(c, r.x, r.y - 9, homeU.body, homeU.cap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0)
+            player(c, r.x, r.y - 9, bBody, bCap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, trim: bTrim, sock: bSock, shade: bShade)
         }
         if e.batterState == "box" || (e.batterBat > 0 && e.batterBat < 1) {
             let a = e.batterBat > 0 ? lerp(-2.2, 0.3, ease(e.batterBat)) : -2.2
-            player(g, 93, 221, homeU.body, homeU.cap, 1.2, bat: a, num: "\(e.curB.num)")
+            player(g, 93, 221, bBody, bCap, 1.2, bat: a, num: "\(e.curB.num)", trim: bTrim, sock: bSock, shade: bShade)
         }
         if showMeter { meter(g) }
-        crouch(g, 104, 233, road.body, road.cap, 0.95, mitt: true)
+        crouch(g, 104, 233, fBody, fCap, 0.95, mitt: true)
+        if showMeter { pitchZone(g) }
         crouch(g, 108.5, 238, hex("#2a2d36"), hex("#16181d"), 1.0, mitt: false)
         if let b = e.ball {
             let r = b.r
@@ -281,9 +326,13 @@ private struct Painter {
     }
 
     func meter(_ g: GraphicsContext) {
-        guard e.cam.vw >= 200, e.ball?.kind != .hr, e.flash <= 0, e.takeover != nil, !e.g.final else { return }
-        let p = e.upitch, b = e.curB
-        let left = "#\(b.num) \(b.name) · \(b.style) · \(e.g.b)-\(e.g.s)", right = p.map { "\($0.type) \($0.mph)" } ?? "Get ready"
+        guard e.cam.vw >= 200, e.ball?.kind != .hr, e.flash <= 0 else { return }
+        let derby = e.g.mode == "derby"
+        if derby { guard !e.derby.over, !e.derby.celebrate else { return } }
+        else { guard e.takeover != nil, !e.g.final, !e.g.top else { return } }
+        let p = derby ? e.derby.pitch : e.upitch, b = e.curB
+        let left = derby ? "#\(b.num) \(b.name) · \(b.style)" : "#\(b.num) \(b.name) · \(b.style) · \(e.g.b)-\(e.g.s)"
+        let right = p.map { "\($0.type) \($0.mph)" } ?? (derby && !e.derby.msg.isEmpty ? e.derby.msg : "Get ready")
         let x = 60.0, y = 197.0, w = 88.0, span = p?.span ?? 1
         g.fill(Path(roundedRect: CGRect(x: x - 4, y: y - 6.5, width: w + 8, height: 15), cornerRadius: 4), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.42)))
         text(g, left, x, y - 1.2, maxW: w * 0.66, size: 5, weight: .semibold, color: .white.opacity(0.95), condensed: false, anchor: .leading)
@@ -296,6 +345,44 @@ private struct Painter {
             g.fill(Path(CGRect(x: x + w * h0, y: y + 3.1, width: w * (h1 - h0), height: 3.8)), with: .color(gold))
             let kk = z(e.now)
             g.fill(Path(CGRect(x: x + w * kk - 0.55, y: y + 1.9, width: 1.1, height: 6.2)), with: .color(.white))
+        }
+    }
+
+    /// Strike zone, aim target and power bar while you pitch (Play Ball, top half).
+    func pitchZone(_ g: GraphicsContext) {
+        guard e.g.mode == "play", e.g.top, !e.g.final, e.cam.vw >= 200 else { return }
+        let cx = 104.0, cy = 198.0, h = 9.0
+        g.fill(Path(CGRect(x: cx - h * 1.8, y: cy - h * 1.8, width: h * 3.6, height: h * 3.6)), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.28)))
+        g.stroke(Path(CGRect(x: cx - h, y: cy - h, width: h * 2, height: h * 2)), with: .color(.white.opacity(0.85)), lineWidth: 0.45)
+        var grid = Path()
+        for i in 1..<3 {
+            let d = Double(i) * h * 2 / 3
+            grid.move(to: CGPoint(x: cx - h + d, y: cy - h)); grid.addLine(to: CGPoint(x: cx - h + d, y: cy + h))
+            grid.move(to: CGPoint(x: cx - h, y: cy - h + d)); grid.addLine(to: CGPoint(x: cx + h, y: cy - h + d))
+        }
+        g.stroke(grid, with: .color(.white.opacity(0.3)), lineWidth: 0.25)
+        if let l = e.lastLoc {
+            var c = g; c.opacity = min(1, l.t)
+            let x = cx + clamp(l.x, -1.8, 1.8) * h, y = cy - clamp(l.y, -1.8, 1.8) * h
+            c.fill(Path(ellipseIn: CGRect(x: x - 1.3, y: y - 1.3, width: 2.6, height: 2.6)), with: .color(l.res == "ball" ? hex("#5ad1ff") : hex("#ff5a6a")))
+        }
+        guard let p = e.pst else { return }
+        if p.phase != "wait" {
+            let ax = cx + p.ax * h, ay = cy - p.ay * h
+            var t = Path()
+            t.addEllipse(in: CGRect(x: ax - 2.2, y: ay - 2.2, width: 4.4, height: 4.4))
+            t.move(to: CGPoint(x: ax - 3.4, y: ay)); t.addLine(to: CGPoint(x: ax - 1.2, y: ay))
+            t.move(to: CGPoint(x: ax + 1.2, y: ay)); t.addLine(to: CGPoint(x: ax + 3.4, y: ay))
+            t.move(to: CGPoint(x: ax, y: ay - 3.4)); t.addLine(to: CGPoint(x: ax, y: ay - 1.2))
+            t.move(to: CGPoint(x: ax, y: ay + 1.2)); t.addLine(to: CGPoint(x: ax, y: ay + 3.4))
+            g.stroke(t, with: .color(gold), lineWidth: 0.6)
+        }
+        if p.phase == "meter" {
+            let mx = cx + h * 1.8 + 3, my0 = cy + h * 1.8, mh = h * 3.6
+            g.fill(Path(CGRect(x: mx, y: my0 - mh, width: 2.6, height: mh)), with: .color(Color(red: 0.23, green: 0.26, blue: 0.34, opacity: 0.85)))
+            g.fill(Path(CGRect(x: mx - 0.3, y: my0 - mh * 0.8, width: 3.2, height: mh * 0.2)), with: .color(gold))
+            g.fill(Path(CGRect(x: mx, y: my0 - mh, width: 2.6, height: mh * 0.2)), with: .color(gold.opacity(0.45)))
+            g.fill(Path(CGRect(x: mx - 0.8, y: my0 - mh * clamp(p.mt) - 0.5, width: 4.2, height: 1)), with: .color(.white))
         }
     }
 
@@ -316,8 +403,35 @@ private struct Painter {
             let city = t.resolve(Text(e.city).font(.system(size: 26 * u, weight: .bold).width(.condensed)).foregroundStyle(on ? gold : .white))
             t.draw(city, at: .zero, anchor: .center)
             c.draw(c.resolve(Text("WIN · LA \(e.g.us), SF \(e.g.them)").font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: H * 0.71), anchor: .center)
-            if w.t > 1.2 { pill("Tap for next game", H * 0.88, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u) }
+            if w.t > 1.2 { pill(e.g.mode == "play" ? "Tap for menu" : "Tap for next game", H * 0.88, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u) }
             return
+        }
+        func panel(_ title: String, _ line: String, _ hint: String) {
+            let rect = CGRect(x: W * 0.12, y: H * 0.38, width: W * 0.76, height: H * 0.26)
+            g.fill(Path(roundedRect: rect, cornerRadius: 14 * u), with: .color(Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.86)))
+            g.draw(g.resolve(Text(title).font(.system(size: 20 * u, weight: .bold).width(.condensed)).foregroundStyle(gold)), at: CGPoint(x: W / 2, y: rect.minY + rect.height * 0.3), anchor: .center)
+            g.draw(g.resolve(Text(line).font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: rect.minY + rect.height * 0.58), anchor: .center)
+            g.draw(g.resolve(Text(hint).font(.system(size: 8 * u)).foregroundStyle(muted)), at: CGPoint(x: W / 2, y: rect.minY + rect.height * 0.8), anchor: .center)
+        }
+        if e.loseShow { panel("FINAL", "SF \(e.g.them), LA \(e.g.us)", "Tough loss. Tap for menu."); return }
+        if e.g.mode == "derby" {
+            if e.derby.over { panel("\(e.derby.hr) home runs", "Best round: \(e.derby.best)", "Tap to play again"); return }
+            if e.derby.celebrate { pill("Tap to continue", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u); return }
+            pill("HR \(e.derby.hr)  ·  Outs \(e.derby.outs)/10", 16 * u, bg: Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.6), fg: .white, fs: 8 * u)
+            pill(e.derby.ready ? "Get ready" : "Tap to swing", H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.7), fg: .white, fs: 8.5 * u)
+            return
+        }
+        if e.isPitching {
+            let b = e.curB
+            pill("Pitching to #\(b.num) \(b.name) · \(e.g.b)-\(e.g.s)", 16 * u, bg: Color(red: 0.03, green: 0.06, blue: 0.13, opacity: 0.6), fg: .white, fs: 7.5 * u)
+            let sel = e.pst?.type ?? 0, active = e.pst?.phase == "aim"
+            for (i, r) in pitchButtonRects(size).enumerated() {
+                g.fill(Path(roundedRect: r, cornerRadius: r.height / 2), with: .color(i == sel ? gold.opacity(0.95) : Color(red: 0.03, green: 0.06, blue: 0.13, opacity: active ? 0.62 : 0.35)))
+                g.draw(g.resolve(Text(myPitches[i].k).font(.system(size: 8 * u, weight: .semibold)).foregroundStyle(i == sel ? navy : .white)), at: CGPoint(x: r.midX, y: r.midY), anchor: .center)
+            }
+            if e.banner == nil, let p = e.pst, p.phase != "wait" {
+                pill(p.phase == "aim" ? "Drag to aim · tap to throw" : "Tap in the gold to release", H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.7), fg: .white, fs: 8 * u)
+            }
         }
         if let b = e.banner { pill(b.text, H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.85), fg: .white, fs: 9 * u) }
         else if e.takeover == nil && e.flash <= 0 && !e.g.final && e.ball?.kind != .hr && e.cam.vw > 200 {
