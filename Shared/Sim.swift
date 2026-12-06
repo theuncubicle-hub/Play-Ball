@@ -26,6 +26,7 @@ struct GameState: Codable, Equatable {
 struct GameSnapshot: Codable { var ts: Double; var state: GameState }
 
 /// Fictional season numbers shown on the iPhone batter card.
+/// Season numbers by slot; each team's own numbers vary a little from these.
 let lineupInfo: [(pos: String, avg: Int, hr: Int)] = [("2B", 302, 9), ("RF", 291, 18), ("3B", 268, 27), ("1B", 254, 38), ("LF", 277, 21), ("SS", 281, 16), ("C", 296, 7), ("DH", 247, 31), ("CF", 309, 4)]
 
 
@@ -146,4 +147,9 @@ enum GameSim {
         if g.inn <= 9 { g.lineThem[g.inn - 1] = add }; g.hitsThem += add + pois(0.5, &r)
         if g.inn >= 9 && g.us > g.them { g.final = true }
     }
+}
+
+func teamStats(_ team: String, _ i: Int) -> (pos: String, avg: Int, hr: Int) {
+    let h = team.unicodeScalars.reduce(0) { $0 + Int($1.value) }, b = lineupInfo[i]
+    return (b.pos, b.avg + ((h + i * 7) % 21) - 10, max(2, b.hr + ((h + i * 3) % 9) - 4))
 }

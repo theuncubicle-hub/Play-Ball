@@ -30,15 +30,30 @@ enum World {
         Batter(num: 9, name: "Hayes", style: "Contact", off: 0.008, w: 0.08, pow: 0.3),
         Batter(num: 18, name: "Moreno", style: "Power", off: -0.018, w: 0.042, pow: 0.9),
         Batter(num: 2, name: "Whitlock", style: "Contact", off: 0.012, w: 0.085, pow: 0.25)]
-    /// Your lineup in a given park. Atlanta bats Patterson (#8) cleanup, so
-    /// Valencia wears #44 there.
-    static func lineup(_ park: String) -> [Batter] {
-        guard park == "atl" else { return lineup }
-        var l = lineup
-        l[1] = Batter(num: 44, name: "Valencia", style: "Oppo", off: 0.03, w: 0.06, pow: 0.5)
-        l[3] = Batter(num: 8, name: "Patterson", style: "Power", off: -0.012, w: 0.04, pow: 1)
-        return l
+    /// Every team has its own roster. Batting profiles (contact / power / timing)
+    /// follow the slot in the order, so every team plays fair; names and numbers
+    /// belong to the team.
+    static let rosters: [String: [(Int, String)]] = [
+        "la":  [(3, "Bartlett"), (8, "Valencia"), (5, "Castillo"), (44, "Brandt"), (13, "Nakamura"), (31, "Delgado"), (9, "Hayes"), (18, "Moreno"), (2, "Whitlock")],
+        "sf":  [(7, "Kessler"), (15, "Ruiz"), (23, "Navarro"), (28, "Okafor"), (11, "Bauer"), (6, "Lindqvist"), (1, "Tamura"), (30, "Fontaine"), (4, "Grady")],
+        "nyb": [(2, "Callahan"), (12, "Reyes"), (24, "Marchetti"), (99, "Holloway"), (17, "Kowalski"), (6, "Dorsey"), (55, "Abernathy"), (26, "Santana"), (11, "Pike")],
+        "bos": [(16, "Doyle"), (2, "Medeiros"), (19, "Sullivan"), (34, "Ortega"), (28, "Fitzgerald"), (5, "Brennan"), (11, "Pacheco"), (44, "Lynch"), (3, "Haskins")],
+        "chi": [(9, "Novak"), (2, "Ramos"), (18, "Kaminski"), (41, "Bishop"), (23, "Whitfield"), (6, "Lopez"), (12, "O'Hare"), (27, "Dunleavy"), (4, "Cruz")],
+        "atl": [(1, "Wilkerson"), (13, "Dawson"), (22, "Ellison"), (8, "Patterson"), (5, "Okoye"), (17, "Harmon"), (10, "Castellanos"), (24, "Brooks"), (3, "Tate")],
+        "den": [(7, "Simmerman"), (12, "Archuleta"), (19, "Lindgren"), (28, "Haverty"), (9, "Bustamante"), (2, "Rourke"), (14, "Yazzie"), (21, "Cordova"), (6, "Wheeler")],
+        "stl": [(4, "Hartman"), (16, "Delacroix"), (28, "Voss"), (46, "Kingsley"), (11, "Mercado"), (2, "Price"), (20, "Ostrowski"), (33, "Bell"), (9, "Durant")],
+        "phi": [(5, "Kowal"), (17, "Barrett"), (7, "Rinaldi"), (28, "Thorne"), (3, "Esposito"), (12, "Mack"), (25, "Vance"), (19, "Petrakis"), (2, "Ruggiero")],
+        "ari": [(4, "Cardenas"), (11, "Begay"), (27, "Holt"), (30, "Montoya"), (8, "Reyna"), (15, "Fisk"), (2, "Aguilar"), (19, "Tsosie"), (6, "Larkin")]]
+    /// Roster key of the team visiting each park.
+    static let rivalTeam: [String: String] = ["la": "sf", "sf": "la", "nyb": "bos", "bos": "nyb", "chi": "stl", "atl": "phi", "den": "ari"]
+
+    /// A team's batting order. `team` is a park id (home) or a rival key.
+    static func lineup(_ team: String) -> [Batter] {
+        let names = rosters[team] ?? rosters["la"]!
+        return zip(lineup, names).map { base, n in Batter(num: n.0, name: n.1, style: base.style, off: base.off, w: base.w, pow: base.pow) }
     }
+    static func visitors(_ park: String) -> [Batter] { lineup(rivalTeam[park] ?? "sf") }
+
     static let vlineup: [Batter] = [
         Batter(num: 3, name: "Vega", style: "Contact", off: 0, w: 0.07, pow: 0.35),
         Batter(num: 11, name: "Larkin", style: "Oppo", off: 0, w: 0.06, pow: 0.5),
@@ -189,7 +204,7 @@ final class GameEngine {
     var onPublish: ((Data) -> Void)? = nil
     var onEggFound: (() -> Void)? = nil
 
-    var curB: Batter { g.mode == "derby" ? World.lineup(g.park)[derby.bi % 9] : g.top ? World.vlineup[g.vbi % 9] : World.lineup(g.park)[g.bi % 9] }
+    var curB: Batter { g.mode == "derby" ? World.lineup(g.park)[derby.bi % 9] : g.top ? World.visitors(g.park)[g.vbi % 9] : World.lineup(g.park)[g.bi % 9] }
     var isPitching: Bool { g.mode == "play" && g.top && !g.final && pst != nil }
     var modeTitle: String {
         switch g.mode {

@@ -132,7 +132,7 @@ struct BoxScoreView: View {
 struct BatterCardView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-            let e = GameEngine.shared, g = e.g, i = g.bi % 9, info = lineupInfo[i]
+            let e = GameEngine.shared, g = e.g, i = g.bi % 9, info = teamStats(g.park, i)
             let b = e.curB, visiting = g.top && g.mode == "play"
             let derby = g.mode == "derby"
             HStack(spacing: 12) {
