@@ -21,8 +21,8 @@ enum World {
         "lf": P(x: 46, y: 138), "cf": P(x: 104, y: 130), "rf": P(x: 162, y: 138)]
     static let fielderKeys = ["1b", "2b", "ss", "3b", "lf", "cf", "rf"]
     static let lineup: [Batter] = [
-        Batter(num: 22, name: "Bartlett", style: "Contact", off: 0, w: 0.075, pow: 0.35),
-        Batter(num: 24, name: "Valencia", style: "Oppo", off: 0.03, w: 0.06, pow: 0.5),
+        Batter(num: 3, name: "Bartlett", style: "Contact", off: 0, w: 0.075, pow: 0.35),
+        Batter(num: 8, name: "Valencia", style: "Oppo", off: 0.03, w: 0.06, pow: 0.5),
         Batter(num: 5, name: "Castillo", style: "Pull", off: -0.028, w: 0.05, pow: 0.8),
         Batter(num: 44, name: "Brandt", style: "Power", off: -0.012, w: 0.04, pow: 1),
         Batter(num: 13, name: "Nakamura", style: "Pull", off: -0.032, w: 0.055, pow: 0.65),
