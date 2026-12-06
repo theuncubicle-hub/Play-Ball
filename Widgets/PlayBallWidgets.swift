@@ -49,9 +49,9 @@ struct PlayBallComplicationView: View {
         case .accessoryCorner:
             Image(systemName: "baseball.fill")
                 .font(.title2)
-                .widgetLabel { if let g { Text("LA \(g.us) SF \(g.them)") } else { Text(entry.nextHomer, style: .timer) } }
+                .widgetLabel { if let g { Text("\(parkInfo(g.park).abbr) \(g.us) \(parkInfo(g.park).rival) \(g.them)") } else { Text(entry.nextHomer, style: .timer) } }
         case .accessoryInline:
-            if let g { Label("LA \(g.us), SF \(g.them) · \(g.final ? "Final" : "Bot \(g.inn)")", systemImage: "baseball.fill") }
+            if let g { Label("\(parkInfo(g.park).abbr) \(g.us), \(parkInfo(g.park).rival) \(g.them) · \(g.final ? "Final" : "Bot \(g.inn)")", systemImage: "baseball.fill") }
             else { Label { Text("Homer in ") + Text(entry.nextHomer, style: .timer) } icon: { Image(systemName: "baseball.fill") } }
         default:
             VStack(alignment: .leading, spacing: 1) {
@@ -61,7 +61,7 @@ struct PlayBallComplicationView: View {
                     if let g { Text(g.final ? "FINAL" : "BOT \(g.inn)").font(.system(size: 12, weight: .bold, design: .rounded)) }
                 }
                 if let g {
-                    Text("LA \(g.us)   SF \(g.them)").font(.system(size: 17, weight: .heavy, design: .rounded))
+                    Text("\(parkInfo(g.park).abbr) \(g.us)   \(parkInfo(g.park).rival) \(g.them)").font(.system(size: 17, weight: .heavy, design: .rounded))
                     Text(g.final ? "Next game starting" : "\(g.outs) out · \(g.b)-\(g.s) · \(bases(g))").font(.system(size: 12)).foregroundStyle(.secondary)
                 } else {
                     Text("Next homer at \(entry.nextHomer, style: .time)").font(.system(size: 13))

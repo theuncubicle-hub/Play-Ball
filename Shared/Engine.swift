@@ -106,7 +106,12 @@ final class GameEngine {
     var upitch: UserPitch? = nil
     var winShow: (t: Double, next: Double)? = nil
     var events: [GameEvent] = []
-    let city = "LOS ANGELES"
+    var park: ParkInfo { parkInfo(g.park) }
+    var city: String { park.city }
+    // Park home-run effects
+    var splash: (x: Double, t: Double)? = nil
+    var trainX = -999.0, trainNext = 25.0, trainHorn = false
+    var fountainT = 0.0
     // Easter eggs, weather and holidays (see Eggs.swift)
     var egg: Egg? = nil
     var pendingEgg: String? = nil, forceEgg: String? = nil
@@ -117,6 +122,7 @@ final class GameEngine {
     var eggTimer = 0.0
     var stretchInning = -1
     var testStorm = 0.0
+    var _lastHRWater: Double? = nil
     var testHoliday: String? = nil
     var pst: Pitching? = nil
     var lastLoc: (x: Double, y: Double, t: Double, res: String)? = nil
@@ -181,13 +187,14 @@ final class GameEngine {
         case "play": return "Play Ball · \(g.N) innings"
         case "derby": return "Home Run Derby"
         case "season": return "Season · Game \(g.seasonGame) · \(g.seasonW)-\(g.seasonL)"
-        default: return "Single Game"
+        default: return "Single Game · \(park.city.capitalized)"
         }
     }
 
     /// Switch modes from the menu. Play Ball takes 3, 5 or 9 innings.
-    func start(mode: String, innings: Int? = nil) {
+    func start(mode: String, innings: Int? = nil, park: String? = nil) {
         if let innings { playInnings = innings }
+        if let park { g.park = park; Shared.defaults.set(park, forKey: Shared.Key.park) }
         g.mode = mode; g.final = false
         newGame(fresh: true)
         forcePublish()
@@ -203,7 +210,8 @@ final class GameEngine {
         let old = g
         let doneBefore = old.seasonW + old.seasonL
         g = GameState(); ft = [:]; parts = []; flash = 0; slamT = 0; ball = nil; camT = World.wide
-        GameSim.carry(&g, from: fresh ? GameState(mode: old.mode, seasonW: old.seasonW, seasonL: old.seasonL) : old)
+        var base = GameState(mode: old.mode, seasonW: old.seasonW, seasonL: old.seasonL); base.park = old.park
+        GameSim.carry(&g, from: fresh ? base : old)
         if old.mode == "season" && old.final && !fresh && g.seasonW + g.seasonL == 0 && doneBefore >= 161 {
             later(2) { [self] in say("Season complete: \(old.seasonW + (old.us > old.them ? 1 : 0))-\(old.seasonL + (old.us > old.them ? 0 : 1))") }
         }
@@ -234,8 +242,25 @@ final class GameEngine {
         ball = Ball(kind: .fly, dur: dur, x: sx, y: sy, sx: sx, sy: sy, tx: tx, ty: ty, peak: peak, onLand: onLand)
     }
     func hrBall(_ big: Bool) {
-        let tx = big ? 104 : 60 + rnd() * 90
-        ball = Ball(kind: .hr, dur: big ? 2.05 : 1.6, x: 96, y: 219, r: 2.4, sx: 96, sy: 219, tx: tx, ty: big ? 60 : 72)
+        // In San Francisco most homers to right land in the water.
+        let water = g.park == "sf" && !big && !g.top && rnd() < 0.6
+        let tx = big ? 104 : water ? 160 + rnd() * 36 : 60 + rnd() * 90
+        ball = Ball(kind: .hr, dur: big ? 2.05 : 1.6, x: 96, y: 219, r: 2.4, sx: 96, sy: 219, tx: tx, ty: big ? 60 : water ? 97 : 72)
+        lastHRWater = water ? tx : nil
+    }
+    var lastHRWater: Double? {
+        get { _lastHRWater }
+        set { _lastHRWater = newValue }
+    }
+
+    /// The home park's own home-run moment.
+    func parkCelebration(_ big: Bool) {
+        switch g.park {
+        case "sf": if let x = lastHRWater { splash = (x, 0); emit(.sfx("splash")) }
+        case "nyb": trainX = 214; trainHorn = true; emit(.sfx("horn"))
+        case "den": fountainT = big ? 7 : 4.5
+        default: break
+        }
     }
     private func near(_ a: P, _ b: P) -> Bool { hypot(a.x - b.x, a.y - b.y) < 1.5 }
     func runTo(_ i: Int, _ toBase: Int) {
@@ -304,7 +329,7 @@ final class GameEngine {
         let dur = 0.45 + rnd() * 0.12
         throwPitch(dur)
         var egf: String? = nil; if let f = forceEgg { egf = f; forceEgg = nil }
-        let r = rnd(); let pHR = 0.0075 * (0.5 + curB.pow), pIn = 0.17
+        let r = rnd(); let pHR = 0.0075 * (0.5 + curB.pow) * parkHRBoost(g.park), pIn = 0.17
         var res: String
         if r < pHR { res = "hr" } else if r < pHR + pIn { res = "inplay" } else if r < pHR + pIn + 0.36 { res = "ball" }
         else if r < pHR + pIn + 0.53 { res = "take" } else if r < pHR + pIn + 0.65 { res = "whiff" } else { res = "foul" }
@@ -438,7 +463,7 @@ final class GameEngine {
         later(L) { [self] in
             camT = World.boards; emit(.cheer(slam ? 0.5 : 0.38, slam ? 10 : big ? 7 : 5))
             flash = slam ? 7 : big ? 4.2 : 3; slamT = slam ? 7 : 0; crowdT = slam ? 9 : big ? 6.5 : 5
-            emit(.haptic(slam ? .slam : big ? .bigHomer : .homer))
+            emit(.haptic(slam ? .slam : big ? .bigHomer : .homer)); parkCelebration(big || slam)
             say(slam ? "GRAND SLAM!" : n > 1 ? "\(n)-run homer" : "Home run"); checkWalkoff()
         }
         if slam { for i in 0..<46 { later(L - 0.35 + Double(i) * 0.14) { [self] in launch() }; if i % 2 == 0 { later(L - 0.28 + Double(i) * 0.14) { [self] in launch() } } } }
@@ -450,7 +475,7 @@ final class GameEngine {
     func visitorHR() {
         let n = 1 + g.bases.filter { $0 }.count
         addAB(hit: true, hr: true); advance(4); g.b = 0; g.s = 0; g.paDone = true; g.paTop = g.top
-        later(1.7) { [self] in say(n > 1 ? "SF \(n)-run homer" : "SF home run"); camT = World.wide; emit(.cheer(0.07, 1)) }
+        later(1.7) { [self] in say(n > 1 ? "\(park.rival) \(n)-run homer" : "\(park.rival) home run"); camT = World.wide; emit(.cheer(0.07, 1)) }
         batterState = "trot"; wait = 1.5
     }
 
@@ -518,7 +543,7 @@ final class GameEngine {
             derby.hr += 1; derby.msg = "Home run!"
             later(delay) { [self] in
                 emit(.crack); hrBall(false); emit(.cheer(0.3, 2.5)); emit(.haptic(.homer))
-                later(1.6) { [self] in camT = World.boards; derby.celebrate = true; derby.celebT = 0; derby.nextFw = 0; emit(.haptic(.hit)) }
+                later(1.6) { [self] in camT = World.boards; derby.celebrate = true; derby.celebT = 0; derby.nextFw = 0; emit(.haptic(.hit)); parkCelebration(false) }
             }
             wait = 99; return
         } else if ae <= w * 2.2 {
@@ -632,6 +657,11 @@ final class GameEngine {
         if derby.celebrate && g.mode == "derby" {
             derby.celebT += dt; flash = max(flash, 0.5); crowdT = max(crowdT, 1.2)
             if derby.celebT >= derby.nextFw { launch(); derby.nextFw += 0.3 }
+        }
+        if let sp = splash { splash = sp.t + dt > 3.5 ? nil : (sp.x, sp.t + dt) }
+        if fountainT > 0 { fountainT -= dt }
+        if g.park == "nyb" {
+            if trainX > -70 { trainX -= 46 * dt } else { trainNext -= dt; if trainNext <= 0 { trainNext = 60 + rnd() * 60; trainX = 214; trainHorn = false } }
         }
         if pst?.phase == "meter" { pst!.mt += dt / 1.05; if pst!.mt >= 1.08 { releasePitch() } }
         if let l = lastLoc { lastLoc = l.t - dt > 0 ? (l.x, l.y, l.t - dt, l.res) : nil }

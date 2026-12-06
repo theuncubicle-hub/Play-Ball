@@ -18,6 +18,7 @@ struct GameState: Codable, Equatable {
     var mode = "single", N = 9
     var top = false, vbi = 0, paTop = false
     var seasonW = 0, seasonL = 0
+    var park = "la"
     var auto: Bool { mode == "single" || mode == "season" }
     var seasonGame: Int { seasonW + seasonL + 1 }
 }
@@ -27,6 +28,20 @@ struct GameSnapshot: Codable { var ts: Double; var state: GameState }
 /// Fictional season numbers shown on the iPhone batter card.
 let lineupInfo: [(pos: String, avg: Int, hr: Int)] = [("2B", 302, 9), ("RF", 291, 18), ("3B", 268, 27), ("1B", 254, 38), ("LF", 277, 21), ("SS", 281, 16), ("C", 296, 7), ("DH", 247, 31), ("CF", 309, 4)]
 
+
+/// The 7 parks: your team is the home team in that city, against its rival.
+struct ParkInfo { let id, city, abbr, rival, rivalCity: String }
+let allParks: [ParkInfo] = [
+    ParkInfo(id: "la", city: "LOS ANGELES", abbr: "LA", rival: "SF", rivalCity: "San Francisco"),
+    ParkInfo(id: "sf", city: "SAN FRANCISCO", abbr: "SF", rival: "LA", rivalCity: "Los Angeles"),
+    ParkInfo(id: "nyb", city: "NEW YORK", abbr: "NY", rival: "BOS", rivalCity: "Boston"),
+    ParkInfo(id: "bos", city: "BOSTON", abbr: "BOS", rival: "NY", rivalCity: "New York"),
+    ParkInfo(id: "chi", city: "CHICAGO", abbr: "CHI", rival: "STL", rivalCity: "St. Louis"),
+    ParkInfo(id: "atl", city: "ATLANTA", abbr: "ATL", rival: "PHI", rivalCity: "Philadelphia"),
+    ParkInfo(id: "den", city: "DENVER", abbr: "DEN", rival: "ARI", rivalCity: "Arizona")]
+func parkInfo(_ id: String) -> ParkInfo { allParks.first { $0.id == id } ?? allParks[0] }
+/// Thin air: home runs fly a little more often at a mile high.
+func parkHRBoost(_ id: String) -> Double { id == "den" ? 1.3 : 1 }
 
 /// Batting power for the 9 hitters (same order as the lineup).
 let lineupPower: [Double] = [0.35, 0.5, 0.8, 1, 0.65, 0.55, 0.3, 0.9, 0.25]
@@ -75,7 +90,7 @@ enum GameSim {
     }
 
     static func carry(_ g: inout GameState, from old: GameState) {
-        g.mode = old.mode; g.N = old.N; g.seasonW = old.seasonW; g.seasonL = old.seasonL
+        g.mode = old.mode; g.N = old.N; g.seasonW = old.seasonW; g.seasonL = old.seasonL; g.park = old.park
         if old.final && old.mode == "season" {
             if old.us > old.them { g.seasonW += 1 } else { g.seasonL += 1 }
             if g.seasonW + g.seasonL >= 162 { g.seasonW = 0; g.seasonL = 0 }
@@ -84,7 +99,7 @@ enum GameSim {
 
     static func pitch(_ g: inout GameState, _ r: inout SplitMix) {
         if g.paDone { g.bi = (g.bi + 1) % 9; g.paDone = false }
-        let pHR = 0.0075 * (0.5 + lineupPower[g.bi]), x = r.next()
+        let pHR = 0.0075 * (0.5 + lineupPower[g.bi]) * parkHRBoost(g.park), x = r.next()
         if x < pHR {
             g.ab[g.bi] += 1; g.h[g.bi] += 1; g.hr[g.bi] += 1; g.hitsUs += 1; advance(&g, 4); g.b = 0; g.s = 0; g.paDone = true; walkoff(&g); return
         }

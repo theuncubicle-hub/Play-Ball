@@ -39,6 +39,7 @@ enum Shared {
         static let eggsFound = "eggsFound"
         static let eggsOften = "eggsOften"
         static let realWeather = "realWeather"
+        static let park = "park"
     }
 
     static var syncedKeys: [String] {

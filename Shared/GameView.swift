@@ -93,17 +93,54 @@ private let roadTrim = hex("#f26b1f"), roadShade = hex("#9a9aa0")
 private let road = (body: hex("#b9b9be"), cap: hex("#1a1a1a")), homeU = (body: hex("#fafafa"), cap: hex("#16427e"))
 
 private struct Fan { let x, y: Double; let c: Color; let ph: Double; let arm: Bool }
-private let crowd: [Fan] = {
+
+/// How each park looks: uniforms, clock slots, digit color and where the crowd sits.
+struct Uniform { let body, cap, trim, sock, shade: Color; let pin: Bool }
+struct ParkLook {
+    let home, road: Uniform
+    let slots: [CGRect]          // empty = LA's hexagon boards
+    let digits: Color
+    let crowdZones: [CGRect]
+    let crowdColors: [Color]
+}
+private func U(_ b: String, _ c: String, _ t: String, _ s: String, _ sh: String, pin: Bool = false) -> Uniform { Uniform(body: hex(b), cap: hex(c), trim: hex(t), sock: hex(s), shade: hex(sh), pin: pin) }
+private let gray = "#b9b9be", grayShade = "#9a9aa0", white = "#fafafa", whiteShade = "#d9dbe2"
+let parkLooks: [String: ParkLook] = [
+    "la": ParkLook(home: U(white, "#16427e", "#16427e", "#16427e", whiteShade), road: U(gray, "#1a1a1a", "#f26b1f", "#1a1a1a", grayShade), slots: [], digits: .white,
+                   crowdZones: [CGRect(x: 0, y: 102.5, width: 89, height: 9.5), CGRect(x: 119, y: 102.5, width: 89, height: 9.5)], crowdColors: ["#1e50a0", "#ffffff", "#3c3c3c", "#c83c3c", "#f0c8a0", "#e8c46a"].map(hex)),
+    "sf": ParkLook(home: U("#f3efe2", "#1a1a1a", "#f26b1f", "#1a1a1a", "#d8d2bf"), road: U(gray, "#16427e", "#16427e", "#16427e", grayShade), slots: [CGRect(x: 74, y: 42, width: 28, height: 19), CGRect(x: 106, y: 42, width: 28, height: 19)], digits: hex("#ffe9a0"),
+                   crowdZones: [CGRect(x: 0, y: 100, width: 132, height: 12)], crowdColors: ["#1a1a1a", "#f26b1f", "#ffffff", "#f0c8a0", "#3c3c3c"].map(hex)),
+    "nyb": ParkLook(home: U(white, "#0c2340", "#0c2340", "#0c2340", whiteShade, pin: true), road: U(gray, "#0c2340", "#c8102e", "#0c2340", grayShade), slots: [CGRect(x: 66, y: 44, width: 36, height: 20), CGRect(x: 106, y: 44, width: 36, height: 20)], digits: hex("#ffe9a0"),
+                    crowdZones: [CGRect(x: 0, y: 101, width: 88, height: 11), CGRect(x: 120, y: 101, width: 88, height: 11)], crowdColors: ["#0c2340", "#ffffff", "#1a1a1a", "#f0c8a0", "#c8ccd4"].map(hex)),
+    "bos": ParkLook(home: U(white, "#0c2340", "#c8102e", "#c8102e", whiteShade), road: U(gray, "#0c2340", "#0c2340", "#0c2340", grayShade), slots: [CGRect(x: 34, y: 84, width: 28, height: 12), CGRect(x: 66, y: 84, width: 28, height: 12)], digits: hex("#f4f5f7"),
+                    crowdZones: [CGRect(x: 104, y: 93, width: 104, height: 19)], crowdColors: ["#c8102e", "#ffffff", "#0c2340", "#f0c8a0", "#3c3c3c"].map(hex)),
+    "chi": ParkLook(home: U(white, "#0e3386", "#0e3386", "#0e3386", whiteShade, pin: true), road: U(gray, "#0c2340", "#c41e3a", "#c41e3a", grayShade), slots: [CGRect(x: 80, y: 48, width: 22, height: 15), CGRect(x: 106, y: 48, width: 22, height: 15)], digits: hex("#f4f5f7"),
+                    crowdZones: [CGRect(x: 0, y: 97, width: 96, height: 14), CGRect(x: 112, y: 97, width: 96, height: 14)], crowdColors: ["#0e3386", "#ffffff", "#cc3433", "#f0c8a0", "#3c3c3c"].map(hex)),
+    "atl": ParkLook(home: U(white, "#13274f", "#ce1141", "#13274f", whiteShade), road: U(gray, "#e81828", "#e81828", "#e81828", grayShade), slots: [CGRect(x: 128, y: 40, width: 32, height: 20), CGRect(x: 164, y: 40, width: 32, height: 20)], digits: hex("#ffe9a0"),
+                    crowdZones: [CGRect(x: 0, y: 101, width: 208, height: 11)], crowdColors: ["#13274f", "#ce1141", "#ffffff", "#f0c8a0", "#3c3c3c"].map(hex)),
+    "den": ParkLook(home: U(white, "#1a1a1a", "#33006f", "#33006f", whiteShade, pin: true), road: U(gray, "#a71930", "#30ced8", "#a71930", grayShade), slots: [CGRect(x: 38, y: 40, width: 28, height: 20), CGRect(x: 70, y: 40, width: 28, height: 20)], digits: hex("#ffe9a0"),
+                    crowdZones: [CGRect(x: 0, y: 95, width: 100, height: 17), CGRect(x: 150, y: 101, width: 58, height: 11)], crowdColors: ["#33006f", "#ffffff", "#1a1a1a", "#c4ced4", "#f0c8a0"].map(hex)),
+]
+func look(_ id: String) -> ParkLook { parkLooks[id] ?? parkLooks["la"]! }
+
+private var crowdCache: [String: [Fan]] = [:]
+private func crowdFor(_ id: String) -> [Fan] {
+    if let c = crowdCache[id] { return c }
     var s: UInt64 = 9
     func r() -> Double { s = s &* 6364136223846793005 &+ 1442695040888963407; return Double((s >> 33) & 0x7fffffff) / Double(0x7fffffff) }
-    let cc = ["#1e50a0", "#ffffff", "#3c3c3c", "#c83c3c", "#f0c8a0", "#e8c46a", "#1e50a0"].map(hex)
-    var out: [Fan] = []
-    for _ in 0..<1300 { let x = r() * 208, y = 102.5 + r() * 9.5; if x > 89 && x < 119 { continue }; out.append(Fan(x: x, y: y, c: cc[Int(r() * 7) % 7], ph: r() * 6.28, arm: r() < 0.35)) }
-    return out
-}()
+    let L = look(id); var out: [Fan] = []
+    let total = L.crowdZones.reduce(0.0) { $0 + Double($1.width * $1.height) }
+    for z in L.crowdZones {
+        let n = Int(1300 * Double(z.width * z.height) / max(1, total) * (total / 1600))
+        for _ in 0..<n { out.append(Fan(x: Double(z.minX) + r() * Double(z.width), y: Double(z.minY) + r() * Double(z.height), c: L.crowdColors[Int(r() * Double(L.crowdColors.count)) % L.crowdColors.count], ph: r() * 6.28, arm: r() < 0.35)) }
+    }
+    crowdCache[id] = out; return out
+}
 
 private struct Painter {
     let e: GameEngine, size: CGSize, date: Date, showMeter: Bool
+    var crowd: [Fan] { crowdFor(e.g.park) }
+    var L: ParkLook { look(e.g.park) }
 
     func text(_ g: GraphicsContext, _ s: String, _ x: Double, _ y: Double, maxW: Double, size: Double, weight: Font.Weight = .bold, color: Color = .white, condensed: Bool = true, anchor: UnitPoint = .center) {
         var f = Font.system(size: size, weight: weight)
@@ -117,7 +154,7 @@ private struct Painter {
     }
 
     func player(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, stride st: Double = 0, belt: Color? = nil, bat: Double? = nil,
-                num: String? = nil, trim: Color = capBlue, sock: Color = capBlue, shade: Color = hex("#d9dbe2"), glove: Bool = false, arms showArms: Bool = true) {
+                num: String? = nil, trim: Color = capBlue, sock: Color = capBlue, shade: Color = hex("#d9dbe2"), glove: Bool = false, arms showArms: Bool = true, pin: Bool = false) {
         func pt(_ px: Double, _ py: Double) -> CGPoint { CGPoint(x: px, y: py) }
         g.fill(Path(ellipseIn: CGRect(x: x - 3.2 * sc, y: y + 9.4 * sc, width: 6.4 * sc, height: 1.8 * sc)), with: .color(.black.opacity(0.28)))
         // Legs: pants, socks, cleats
@@ -131,6 +168,10 @@ private struct Painter {
         // Torso with shading, piping, number, belt
         let torso = Path(roundedRect: CGRect(x: x - 2.3 * sc, y: y - 1 * sc, width: 4.6 * sc, height: 6.4 * sc), cornerRadius: 1.3 * sc)
         g.fill(torso, with: .linearGradient(Gradient(colors: [body, shade]), startPoint: pt(x - 2.3 * sc, y), endPoint: pt(x + 2.3 * sc, y)))
+        if pin {
+            var ps = Path(); for i in -2...2 { ps.move(to: pt(x + Double(i) * 0.9 * sc, y - 0.8 * sc)); ps.addLine(to: pt(x + Double(i) * 0.9 * sc, y + 5.2 * sc)) }
+            g.stroke(ps, with: .color(trim.opacity(0.55)), lineWidth: 0.12 * sc)
+        }
         g.stroke(torso, with: .color(.black.opacity(0.3)), lineWidth: 0.25)
         var pipe = Path(); pipe.move(to: pt(x, y - 0.8 * sc)); pipe.addLine(to: pt(x, y + 4 * sc))
         g.stroke(pipe, with: .color(trim), lineWidth: 0.3 * sc)
@@ -190,8 +231,10 @@ private struct Painter {
                 }
             }
         }
-        g.draw(Image(night ? "FieldNight" : "FieldDay").resizable(), in: CGRect(x: 0, y: -World.OY, width: World.W, height: World.H + World.OY))
+        let bgName = e.g.park == "la" ? (night ? "FieldNight" : "FieldDay") : "Park_\(e.g.park)_\(night ? "Night" : "Day")"
+        g.draw(Image(bgName).resizable(), in: CGRect(x: 0, y: -World.OY, width: World.W, height: World.H + World.OY))
         skyEggs(g, night)
+        parkFX(g, night)
 
         if e.slamT > 0 {
             let st = Int(e.slamT * 8) % 2
@@ -214,26 +257,28 @@ private struct Painter {
         let cal = Calendar.current
         let h12 = cal.component(.hour, from: date) % 12 == 0 ? 12 : cal.component(.hour, from: date) % 12
         let mm = String(format: "%02d", cal.component(.minute, from: date))
-        for (i, h) in [hexL, hexR].enumerated() {
+        for i in 0..<2 {
             let cx = i == 0 ? 56.0 : 152.0
+            let (bg, h) = boardSpace(g, i)
             if celebrating {
-                if on { g.fill(poly(inset(h, left: i == 0)), with: .color(gold)) }
-                let word = e.winShow != nil ? (i == 1 ? "WINS" : "LA") : e.slamT > 0 ? (i == 1 ? "SLAM" : "GRAND") : (i == 1 ? "RUN" : "HOME")
-                text(g, word, cx, 77, maxW: 62, size: 15, color: on ? navy : .white)
-            } else if let E = e.egg, eggBoard(g, E, i, h, cx) {
+                if on { bg.fill(h, with: .color(gold)) }
+                let word = e.winShow != nil ? (i == 1 ? "WINS" : e.park.abbr) : e.slamT > 0 ? (i == 1 ? "SLAM" : "GRAND") : (i == 1 ? "RUN" : "HOME")
+                text(bg, word, cx, 77, maxW: 62, size: 15, color: on ? navy : .white)
+            } else if let E = e.egg, eggBoard(bg, E, i, h, cx) {
                 // an Easter egg is using the board
             } else {
-                text(g, i == 0 ? "\(h12)" : mm, cx, 77.5, maxW: 62, size: 25)
+                text(bg, i == 0 ? "\(h12)" : mm, cx, 77.5, maxW: 62, size: 25, color: L.digits)
             }
         }
 
         // Wall line score
         g.fill(Path(CGRect(x: 64, y: 114.5, width: 80, height: 6)), with: .color(navy))
         let s = e.g
-        let cells = e.slamT > 0 ? ["GRAND SLAM!", "LA \(s.us)", "SF \(s.them)"]
+        let A = e.park.abbr, B = e.park.rival
+        let cells = e.slamT > 0 ? ["GRAND SLAM!", "\(A) \(s.us)", "\(B) \(s.them)"]
             : s.mode == "derby" ? ["HR \(e.derby.hr)", "OUTS \(e.derby.outs)/10", "BEST \(e.derby.best)"]
-            : s.final ? ["FINAL", "LA \(s.us)", "SF \(s.them)"]
-            : ["LA \(s.us)", "SF \(s.them)", "\(s.top ? "TOP" : "BOT") \(s.inn)", "\(s.outs) OUT", "\(s.b)-\(s.s)"]
+            : s.final ? ["FINAL", "\(A) \(s.us)", "\(B) \(s.them)"]
+            : ["\(A) \(s.us)", "\(B) \(s.them)", "\(s.top ? "TOP" : "BOT") \(s.inn)", "\(s.outs) OUT", "\(s.b)-\(s.s)"]
         let cw = 78.0 / Double(cells.count)
         for (i, c) in cells.enumerated() {
             text(g, c, 65 + cw * Double(i) + cw / 2, 117.75, maxW: cw - 2.2, size: 3.4, weight: .semibold, color: (i == (s.top ? 1 : 0) && !s.final && s.mode != "derby") ? gold : .white, condensed: false)
@@ -279,23 +324,22 @@ private struct Painter {
 
         // Players: in the top half of Play Ball the home team is in the field.
         let top = e.g.top && e.g.mode == "play"
-        let fBody = top ? homeU.body : road.body, fCap = top ? homeU.cap : road.cap
-        let fTrim = top ? capBlue : roadTrim, fSock = top ? capBlue : road.cap, fShade = top ? hex("#d9dbe2") : roadShade
-        let bBody = top ? road.body : homeU.body, bCap = top ? road.cap : homeU.cap
-        let bTrim = top ? roadTrim : capBlue, bSock = top ? road.cap : capBlue, bShade = top ? roadShade : hex("#d9dbe2")
+        let F = top ? L.home : L.road, Bt = top ? L.road : L.home
+        let fBody = F.body, fCap = F.cap, fTrim = F.trim, fSock = F.sock, fShade = F.shade, fPin = F.pin
+        let bBody = Bt.body, bCap = Bt.cap, bTrim = Bt.trim, bSock = Bt.sock, bShade = Bt.shade, bPin = Bt.pin
         for key in World.fielderKeys {
             let p = e.fp[key]!; var yy = p.y
             if key == "cf", let b = e.ball, b.kind == .hr { yy = p.y - min(6, b.t * 4) }
-            player(g, p.x, yy, fBody, fCap, 0.75, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0, trim: fTrim, sock: fSock, shade: fShade, glove: true)
+            player(g, p.x, yy, fBody, fCap, 0.75, stride: (e.fpMoving[key] ?? false) ? sin(e.now * 13) * 1.2 : 0, trim: fTrim, sock: fSock, shade: fShade, glove: true, pin: fPin)
         }
         let pk = (e.ball?.kind == .pitch) ? min(1, e.ball!.t * 6) : 0
-        player(g, 104, 179, fBody, fCap, 1.0, stride: pk > 0 ? -1.2 : 0, num: top ? "50" : "27", trim: fTrim, sock: fSock, shade: fShade, glove: true)
+        player(g, 104, 179, fBody, fCap, 1.0, stride: pk > 0 ? -1.2 : 0, num: top ? "50" : "27", trim: fTrim, sock: fSock, shade: fShade, glove: true, pin: fPin)
         for r in e.runners {
             var c = g; c.opacity = r.out ? clamp(r.fade) : 1
-            player(c, r.x, r.y - 9, bBody, bCap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, trim: bTrim, sock: bSock, shade: bShade)
+            player(c, r.x, r.y - 9, bBody, bCap, 0.85, stride: r.moving ? sin(e.now * 12) * 1.3 : 0, trim: bTrim, sock: bSock, shade: bShade, pin: bPin)
         }
         if e.batterState == "box" || (e.batterBat > 0 && e.batterBat < 1) {
-            hitter(g, 93, 221, bBody, bCap, 1.2, s: e.batterBat, num: "\(e.curB.num)", trim: bTrim, sock: bSock, shade: bShade)
+            hitter(g, 93, 221, bBody, bCap, 1.2, s: e.batterBat, num: "\(e.curB.num)", trim: bTrim, sock: bSock, shade: bShade, pin: bPin)
         }
         if showMeter { meter(g) }
         crouch(g, 104, 233, fBody, fCap, 0.95, mitt: true)
@@ -416,7 +460,7 @@ private struct Painter {
             var t = c; t.translateBy(x: W / 2, y: H * 0.62); t.scaleBy(x: sc, y: sc)
             let city = t.resolve(Text(e.city).font(.system(size: 26 * u, weight: .bold).width(.condensed)).foregroundStyle(on ? gold : .white))
             t.draw(city, at: .zero, anchor: .center)
-            c.draw(c.resolve(Text("WIN · LA \(e.g.us), SF \(e.g.them)").font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: H * 0.71), anchor: .center)
+            c.draw(c.resolve(Text("WIN · \(e.park.abbr) \(e.g.us), \(e.park.rival) \(e.g.them)").font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: H * 0.71), anchor: .center)
             if w.t > 1.2 { pill(e.g.mode == "play" ? "Tap for menu" : "Tap for next game", H * 0.88, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u) }
             return
         }
@@ -427,7 +471,7 @@ private struct Painter {
             g.draw(g.resolve(Text(line).font(.system(size: 9 * u, weight: .semibold)).foregroundStyle(.white)), at: CGPoint(x: W / 2, y: rect.minY + rect.height * 0.58), anchor: .center)
             g.draw(g.resolve(Text(hint).font(.system(size: 8 * u)).foregroundStyle(muted)), at: CGPoint(x: W / 2, y: rect.minY + rect.height * 0.8), anchor: .center)
         }
-        if e.loseShow { panel("FINAL", "SF \(e.g.them), LA \(e.g.us)", "Tough loss. Tap for menu."); return }
+        if e.loseShow { panel("FINAL", "\(e.park.rival) \(e.g.them), \(e.park.abbr) \(e.g.us)", "Tough loss. Tap for menu."); return }
         if e.g.mode == "derby" {
             if e.derby.over { panel("\(e.derby.hr) home runs", "Best round: \(e.derby.best)", "Tap to go again · ☰ to change hitter"); return }
             if e.derby.celebrate { pill("Tap to continue", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u); return }
@@ -468,12 +512,27 @@ extension Painter {
         g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(c))
     }
 
-    func boardText(_ g: GraphicsContext, _ h: [P], _ cx: Double, _ txt: String, _ on: Bool, accent: Color? = nil, size: Double = 15) {
-        g.fill(poly(inset(h, left: cx < 100)), with: .color(on ? gold : (accent ?? hex("#0a224a"))))
+    /// The two clock boards. In LA they're the hexagons; elsewhere each park's own
+    /// scoreboard panels. Board content is drawn in LA's board coordinates and
+    /// scaled into the park's panel, so every egg and celebration works anywhere.
+    func boardSpace(_ g: GraphicsContext, _ i: Int) -> (GraphicsContext, Path) {
+        let cx = i == 0 ? 56.0 : 152.0
+        guard L.slots.count == 2 else { return (g, poly(inset(i == 0 ? hexL : hexR, left: i == 0))) }
+        let r = L.slots[i], s = min(Double(r.width) / 64, Double(r.height) / 24)
+        var c = g
+        c.translateBy(x: r.midX, y: r.midY); c.scaleBy(x: s, y: s); c.translateBy(x: -cx, y: -76)
+        let w = Double(r.width) / s, hh = Double(r.height) / s
+        let rect = Path(CGRect(x: cx - w / 2, y: 76 - hh / 2, width: w, height: hh))
+        c.clip(to: rect)
+        return (c, rect)
+    }
+
+    func boardText(_ g: GraphicsContext, _ h: Path, _ cx: Double, _ txt: String, _ on: Bool, accent: Color? = nil, size: Double = 15) {
+        g.fill(h, with: .color(on ? gold : (accent ?? hex("#0a224a"))))
         text(g, txt, cx, 77, maxW: 56, size: size, color: on ? navy : .white)
     }
-    func boardMeter(_ g: GraphicsContext, _ h: [P], _ cx: Double, _ lv: Double, _ full: Bool) {
-        g.fill(poly(inset(h, left: cx < 100)), with: .color(hex("#0a224a")))
+    func boardMeter(_ g: GraphicsContext, _ h: Path, _ cx: Double, _ lv: Double, _ full: Bool) {
+        g.fill(h, with: .color(hex("#0a224a")))
         for i in 0..<8 {
             let lit = Double(i) / 8 < lv
             let c: Color = lit ? (i > 5 ? hex("#ff4a4a") : i > 3 ? gold : hex("#4cd964")) : .white.opacity(0.12)
@@ -481,8 +540,8 @@ extension Painter {
         }
         if full { text(g, "LOUDER!", cx, 77, maxW: 50, size: 9) }
     }
-    func boardPic(_ g: GraphicsContext, _ h: [P], _ cx: Double, _ who: String, _ t: Double) {
-        var c = g; c.clip(to: poly(inset(h, left: cx < 100)))
+    func boardPic(_ g: GraphicsContext, _ h: Path, _ cx: Double, _ who: String, _ t: Double) {
+        var c = g; c.clip(to: h)
         c.fill(Path(CGRect(x: cx - 40, y: 60, width: 80, height: 32)), with: .linearGradient(Gradient(colors: [hex("#2a3b5c"), hex("#101a2c")]), startPoint: pt(0, 64), endPoint: pt(0, 88)))
         c.fill(Path(CGRect(x: cx - 40, y: 60, width: 80, height: 32)), with: .radialGradient(Gradient(colors: [Color(red: 1, green: 0.94, blue: 0.78, opacity: 0.35), .clear]), center: pt(cx, 74), startRadius: 1, endRadius: 22))
         let skin = hex("#d9a77f")
@@ -519,8 +578,8 @@ extension Painter {
         dot(c, cx - 22, 67, 1.1, hex("#ff3b30"))
         c.draw(c.resolve(Text("LIVE").font(.system(size: 3.2, weight: .semibold)).foregroundStyle(.white)), at: pt(cx - 20, 67.2), anchor: .leading)
     }
-    func capBoard(_ g: GraphicsContext, _ h: [P], _ cx: Double, _ E: Egg) {
-        g.fill(poly(inset(h, left: true)), with: .color(hex("#0a224a")))
+    func capBoard(_ g: GraphicsContext, _ h: Path, _ cx: Double, _ E: Egg) {
+        g.fill(h, with: .color(hex("#0a224a")))
         let (p, anim) = e.capPositions(E)
         func X(_ slot: Int) -> Double { cx - 17 + Double(slot) * 17 }
         for cap in 0..<3 {
@@ -544,7 +603,7 @@ extension Painter {
     }
 
     /// Draws an egg's scoreboard. Returns false when the egg doesn't use the boards.
-    func eggBoard(_ g: GraphicsContext, _ E: Egg, _ i: Int, _ h: [P], _ cx: Double) -> Bool {
+    func eggBoard(_ g: GraphicsContext, _ E: Egg, _ i: Int, _ h: Path, _ cx: Double) -> Bool {
         let blink2 = Int(E.t * 2) % 2 == 0, blink3 = Int(E.t * 3) % 2 == 0
         let pink = hex("#c8326e")
         switch E.type {
@@ -599,9 +658,9 @@ extension Painter {
             g.fill(Path(CGRect(x: x - 9, y: y - 1, width: 14, height: 2)), with: .color(gold))
             if night && Int(e.now * 2) % 2 == 0 { dot(g, x - 14, y, 0.8, hex("#ff3b30")) }
         }
-        // Flags on the light towers wave with the wind.
+        // Flags on the light towers wave with the wind (LA's towers).
         let wind = w == "windy" ? 1.0 : w == "storm" ? 0.8 : 0.25
-        for (x, y) in [(56.0, 11.0), (152.0, 11.0)] {
+        for (x, y) in (e.g.park == "la" ? [(56.0, 11.0), (152.0, 11.0)] : []) {
             var pole = Path(); pole.move(to: pt(x, y)); pole.addLine(to: pt(x, y - 7)); g.stroke(pole, with: .color(Color(white: 0.87)), lineWidth: 0.4)
             var flag = Path(); flag.move(to: pt(x, y - 7))
             for i in 0...6 { flag.addLine(to: pt(x - Double(i) * 1.3, y - 7 + sin(e.now * (6 + wind * 8) - Double(i) * 0.9) * wind * 0.9)) }
@@ -728,11 +787,11 @@ private func swingPose(_ s: Double) -> SwingKey {
 
 extension Painter {
     func hitter(_ g: GraphicsContext, _ x: Double, _ y: Double, _ body: Color, _ cap: Color, _ sc: Double, s: Double,
-                num: String, trim: Color, sock: Color, shade: Color) {
+                num: String, trim: Color, sock: Color, shade: Color, pin: Bool = false) {
         // Stride: front foot lifts and plants as the swing starts.
         let stride = s <= 0 ? 0 : s < 0.25 ? -sin(s / 0.25 * .pi) * 1.2 : 0.5
         let lean = s <= 0 ? 0 : s < 0.4 ? s / 0.4 * 0.8 : 0.8 - (s - 0.4) * 0.5
-        player(g, x + lean, y, body, cap, sc, stride: stride, num: num, trim: trim, sock: sock, shade: shade, arms: false)
+        player(g, x + lean, y, body, cap, sc, stride: stride, num: num, trim: trim, sock: sock, shade: shade, arms: false, pin: pin)
         func screen(_ hx: Double, _ hh: Double, _ hd: Double) -> CGPoint {
             CGPoint(x: x + lean + hx * sc, y: y + 10 * sc - hh * sc + hd * 0.45 * sc)
         }
@@ -762,5 +821,68 @@ extension Painter {
         arms.move(to: CGPoint(x: x + lean + 1.6 * sc, y: y - 0.2 * sc)); arms.addLine(to: hands)
         g.stroke(arms, with: .color(body), style: StrokeStyle(lineWidth: 1 * sc, lineCap: .round, lineJoin: .round))
         bat(k, 1)
+    }
+}
+
+
+// MARK: - Park home-run effects
+extension Painter {
+    func parkFX(_ g: GraphicsContext, _ night: Bool) {
+        let t = e.now
+        switch e.g.park {
+        case "sf":
+            // Boats in the water beyond right field; on a splash homer they race to the ball.
+            let homes: [(Double, Double)] = [(150, 99), (168, 101), (188, 98)]
+            let cols = ["#e64b3c", "#f2c230", "#3aa0e6"].map(hex)
+            for (i, h0) in homes.enumerated() {
+                var x = h0.0 + sin(t * 0.4 + Double(i)) * 2, y = h0.1 + sin(t * 1.3 + Double(i) * 2) * 0.3
+                if let sp = e.splash { let k = min(1, sp.t / 2.5); x = lerp(x, sp.x + Double(i - 1) * 4, ease(k)); y = lerp(y, 98.5, ease(k)) }
+                g.fill(Path(ellipseIn: CGRect(x: x - 3, y: y - 0.8, width: 6, height: 1.6)), with: .color(cols[i]))
+                g.fill(Path(ellipseIn: CGRect(x: x - 0.6, y: y - 1.8, width: 1.2, height: 1.2)), with: .color(hex("#f0c8a0")))
+            }
+            if let sp = e.splash {
+                let k = sp.t, x = sp.x, y = 98.0
+                for j in 0..<14 {
+                    let a = Double(j) / 14 * .pi, v = 9 + Double(j % 3) * 3
+                    let px = x + cos(a) * v * k * 0.5, py = y - sin(a) * v * k + 12 * k * k
+                    if py < y + 1 { g.fill(Path(ellipseIn: CGRect(x: px - 0.5, y: py - 0.5, width: 1, height: 1)), with: .color(.white.opacity(max(0, 1 - k / 1.2)))) }
+                }
+                let r = 2 + k * 6
+                g.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r * 0.25, width: r * 2, height: r * 0.5)), with: .color(.white.opacity(max(0, 0.8 - k / 3))), lineWidth: 0.4)
+            }
+        case "nyb":
+            // The elevated train crossing beyond right field.
+            if e.trainX > -70 {
+                var c = g; c.clip(to: Path(CGRect(x: 150, y: 50, width: 58, height: 30)))
+                for car in 0..<3 {
+                    let x = e.trainX + Double(car) * 17
+                    c.fill(Path(roundedRect: CGRect(x: x, y: 64, width: 16, height: 8), cornerRadius: 1), with: .color(night ? hex("#8a929e") : hex("#c9ced6")))
+                    for w in 0..<3 { c.fill(Path(CGRect(x: x + 1.5 + Double(w) * 5, y: 66, width: 3, height: 2.6)), with: .color(night ? hex("#ffe9a0") : hex("#2e3440"))) }
+                }
+                if e.trainHorn && night { c.fill(Path(ellipseIn: CGRect(x: e.trainX - 2, y: 66.5, width: 3, height: 3)), with: .color(.white)) }
+            }
+        case "chi":
+            // Pennants above the scoreboard; they snap in the wind on a homer.
+            let amp = e.flash > 0 || e.fountainT > 0 ? 1.2 : 0.25
+            for i in 0..<7 {
+                let x = 68.0 + Double(i) * 12
+                var pole = Path(); pole.move(to: pt(x, 40)); pole.addLine(to: pt(x, 27)); g.stroke(pole, with: .color(Color(white: 0.87)), lineWidth: 0.35)
+                var f = Path(); f.move(to: pt(x, 27))
+                f.addLine(to: pt(x + 6.5, 29.5 + sin(t * 8 + Double(i)) * amp)); f.addLine(to: pt(x, 32)); f.closeSubpath()
+                g.fill(f, with: .color([hex("#0e3386"), hex("#cc3433"), .white][i % 3]))
+            }
+        case "den":
+            // The centre-field waterfall becomes a fountain on a homer.
+            if e.fountainT > 0 || (e.g.mode == "derby" && e.derby.celebrate) {
+                let I = min(1, max(e.fountainT, 1) / 1.5)
+                for j in 0..<40 {
+                    let ph = (t * 1.6 + Double(j) * 0.137).truncatingRemainder(dividingBy: 1)
+                    let spread = (Double(j % 9) - 4) * 2.2
+                    let x = 124 + spread * ph, y = 93 - 34 * ph * (1.6 - ph) * 1.4 * I
+                    g.fill(Path(ellipseIn: CGRect(x: x - 0.6, y: y - 0.6, width: 1.2, height: 1.2)), with: .color(Color(red: 0.75, green: 0.9, blue: 1, opacity: 0.85 * (1 - ph * 0.6))))
+                }
+            }
+        default: break
+        }
     }
 }

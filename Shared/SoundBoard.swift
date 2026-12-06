@@ -19,7 +19,7 @@ final class SoundBoard {
     private var soundOn: Bool { Shared.defaults.object(forKey: Shared.Key.sound) as? Bool ?? true }
     private var hapticsOn: Bool { Shared.defaults.object(forKey: Shared.Key.haptics) as? Bool ?? true }
 
-    private let gains: [String: Float] = ["whoosh": 0.55, "crack": 1.0, "pop": 0.5, "boom": 0.8, "launch": 0.18, "organ": 0.7, "boo": 0.6, "thud": 0.8]
+    private let gains: [String: Float] = ["whoosh": 0.55, "crack": 1.0, "pop": 0.5, "boom": 0.8, "launch": 0.18, "organ": 0.7, "boo": 0.6, "thud": 0.8, "horn": 0.7, "splash": 0.8]
 
     func wake() { setUp() }
 

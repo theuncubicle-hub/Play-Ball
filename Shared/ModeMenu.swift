@@ -9,6 +9,23 @@ struct ModeMenu: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Ballpark") {
+                    ForEach(allParks, id: \.id) { p in
+                        Button {
+                            engine.start(mode: engine.g.mode, park: p.id)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.city.capitalized).font(.headline)
+                                    Text("vs \(p.rivalCity)").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                                if engine.g.park == p.id { Image(systemName: "checkmark").foregroundStyle(.yellow) }
+                            }
+                        }
+                    }
+                }
                 row("Single Game", "baseball.fill", "Auto-play all hour. Tap to bat.", mode: "single")
                 Section {
                     row("Play Ball", "figure.baseball", "You pitch the top, you bat the bottom.", mode: "play")
@@ -49,7 +66,7 @@ struct ModeMenu: View {
 
     private func row(_ title: String, _ icon: String, _ sub: String, mode: String) -> some View {
         Button {
-            engine.start(mode: mode, innings: mode == "play" ? innings : nil)
+            engine.start(mode: mode, innings: mode == "play" ? innings : nil, park: engine.g.park)
             dismiss()
         } label: {
             HStack(spacing: 10) {

@@ -103,12 +103,12 @@ struct BoxScoreView: View {
                     cell("R", color: muted); cell("H", color: muted); cell("E", color: muted)
                 }
                 GridRow {
-                    team("SF", .white)
+                    team(GameEngine.shared.park.rival, .white)
                     ForEach(0..<9, id: \.self) { i in cell(i < g.inn ? "\(g.lineThem[i])" : "") }
                     cell("\(g.them)", bold: true); cell("\(g.hitsThem)", bold: true); cell("\(g.errThem)", bold: true)
                 }
                 GridRow {
-                    team("LA", gold)
+                    team(GameEngine.shared.park.abbr, gold)
                     ForEach(0..<9, id: \.self) { i in
                         cell(i < g.inn - 1 || (i == g.inn - 1 && (g.final || g.lineUs[i] > 0)) ? "\(g.lineUs[i])" : i == g.inn - 1 ? "–" : "", color: gold)
                     }
@@ -140,7 +140,7 @@ struct BatterCardView: View {
                     .frame(width: 46, height: 46)
                     .background(RoundedRectangle(cornerRadius: 11).fill(Color(red: 0.086, green: 0.26, blue: 0.494)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(visiting ? "Pitching to \(b.name) · SF" : derby ? "\(b.name) · Derby" : "\(b.name) · \(info.pos)").font(.system(size: 17, weight: .bold))
+                    Text(visiting ? "Pitching to \(b.name) · \(e.park.rival)" : derby ? "\(b.name) · Derby" : "\(b.name) · \(info.pos)").font(.system(size: 17, weight: .bold))
                     Text(visiting ? "\(b.style) hitter · you're on the mound" : derby ? "\(e.derby.hr) HR · \(e.derby.outs) of 10 outs · best \(e.derby.best)" : "\(g.h[i]) for \(g.ab[i]) today · .\(info.avg) AVG · \(info.hr + g.hr[i]) HR").font(.footnote).foregroundStyle(muted)
                 }
                 Spacer()
