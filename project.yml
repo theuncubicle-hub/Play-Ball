@@ -121,6 +121,16 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.theuncubicle.playball.uitests
 
 schemes:
+  PlayBall:
+    build:
+      targets:
+        PlayBall: all
+    archive:
+      config: Release
+  PlayBallWatch:
+    build:
+      targets:
+        PlayBallWatch: all
   PlayBallDemo:
     build:
       targets:
