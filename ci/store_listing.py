@@ -116,7 +116,9 @@ if step("age"):
 vers = call("GET", f"/v1/apps/{app_id}/appStoreVersions", **{"filter[platform]": "IOS"})["data"]
 ver = next((v for v in vers if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "PENDING_DEVELOPER_RELEASE", "WAITING_FOR_REVIEW", "IN_REVIEW")), None)
 if not ver:
-    print("No editable version; creating 1.0")
+    print("No editable version. Latest:", [(v["attributes"]["versionString"], v["attributes"]["appStoreState"]) for v in vers][:3])
+    sys.exit(0)
+if False:
     ver = call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": {"platform": "IOS", "versionString": "1.0"},
                "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
 print("Version", ver["attributes"]["versionString"], ver["attributes"]["appStoreState"])
