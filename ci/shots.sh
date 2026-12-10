@@ -32,7 +32,7 @@ WAPP=$(find dd/Build/Products/Debug-watchsimulator -maxdepth 1 -name "PlayBallWa
 echo "apps: $APP  $WAPP"
 
 for D in "$PHONE" "$WATCH"; do xcrun simctl boot "$D" 2>/dev/null; xcrun simctl bootstatus "$D" -b >/dev/null; done
-xcrun simctl status_bar "$PHONE" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiBars 3 || true
+xcrun simctl status_bar "$PHONE" override --batteryState charged --batteryLevel 100 --cellularMode active --cellularBars 4 --wifiBars 3 || true
 xcrun simctl install "$PHONE" "$APP"
 xcrun simctl install "$WATCH" "$WAPP"
 
@@ -48,16 +48,17 @@ shoot() { # device-dir udid bundle name scene park sky first last step
   done
 }
 P=com.theuncubicle.playball; W=com.theuncubicle.playball.watchkitapp
-# iPhone
-shoot iphone "$PHONE" $P 1_la_hr      hr   la  day   4 26 1.5
-shoot iphone "$PHONE" $P 2_den_night  game den night 6 12 3
-shoot iphone "$PHONE" $P 3_nyb_hr     hr   nyb night 4 26 1.5
+# Warm-up launches (the first launch after install does first-run setup)
+for D in "$PHONE:$P" "$WATCH:$W"; do xcrun simctl launch "${D%%:*}" "${D##*:}" >/dev/null; sleep 10; xcrun simctl terminate "${D%%:*}" "${D##*:}"; done
+# iPhone (home runs land about 6-8 s after launch)
+shoot iphone "$PHONE" $P 1_la_hr      hr   la  day   6 13 0.5
+shoot iphone "$PHONE" $P 2_nyb_hr     hr   nyb night 6 13 0.5
+shoot iphone "$PHONE" $P 3_den_night  game den night 6 12 3
 shoot iphone "$PHONE" $P 4_sf_day     game sf  day   6 12 3
-shoot iphone "$PHONE" $P 5_menu       menu bos day   6 9  3
-shoot iphone "$PHONE" $P 6_atl_night  game atl night 6 12 3
+shoot iphone "$PHONE" $P 5_atl_hr     hr   atl night 6 13 0.5
 # Watch
-shoot watch  "$WATCH" $W 1_la_night_hr hr  la  night 4 26 1.5
+shoot watch  "$WATCH" $W 1_la_night_hr hr  la  night 6 13 0.5
 shoot watch  "$WATCH" $W 2_den_day    game den day   6 12 3
 shoot watch  "$WATCH" $W 3_chi_night  game chi night 6 12 3
-shoot watch  "$WATCH" $W 4_sf_day_hr  hr   sf  day   4 26 1.5
+shoot watch  "$WATCH" $W 4_sf_day_hr  hr   sf  day   6 13 0.5
 ls -R "$OUT" | head -200

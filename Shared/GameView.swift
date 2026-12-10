@@ -511,7 +511,7 @@ private struct Painter {
         if let b = e.banner { pill(b.text, H * 0.9, bg: Color(red: 0.04, green: 0.08, blue: 0.16, opacity: 0.85), fg: .white, fs: 9 * u) }
         else if e.takeover == nil && e.flash <= 0 && !e.g.final && e.ball?.kind != .hr && e.cam.vw > 200 {
             // quiet hint, no box
-        } else if e.flash > 0 && e.ball?.kind != .hr {
+        } else if e.flash > 0 && e.ball?.kind != .hr && ShotMode.scene == nil {
             pill("Tap to continue", H * 0.9, bg: gold.opacity(0.95), fg: navy, fs: 8.5 * u)
         }
     }

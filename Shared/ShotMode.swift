@@ -34,8 +34,9 @@ enum ShotMode {
             g.bi = 3; g.ab = [3, 2, 2, 2, 2, 2, 2, 2, 2]; g.h = [1, 1, 1, 2, 1, 0, 1, 1, 0]; g.hr = [0, 0, 1, 1, 0, 0, 0, 0, 0]
             g.seasonW = 88; g.seasonL = 61
             e.g = g
-            e.wait = 2.0
-            if scene == "hr" { e.forceHR = true }
+            e.wait = scene == "hr" ? 99 : 2.0
+            // The home run comes at a fixed moment (6 s after launch) so the capture can catch it.
+            if scene == "hr" { DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { e.forceHR = true; e.wait = 0.1 } }
         }
     }
 }
