@@ -15,9 +15,9 @@ struct Batter { let num: Int; let name: String; let style: String; let off: Doub
 
 enum World {
     static let W = 208.0, H = 248.0, OY = 60.0
-    static let bases: [P] = [P(x: 104, y: 232), P(x: 140, y: 190), P(x: 104, y: 154), P(x: 68, y: 190)]
+    static let bases: [P] = [P(x: 104, y: 232), P(x: 146, y: 190), P(x: 104, y: 154), P(x: 62, y: 190)]   // first and third sit on the foul lines
     static let field: [String: P] = [
-        "1b": P(x: 146, y: 184), "2b": P(x: 124, y: 168), "ss": P(x: 84, y: 168), "3b": P(x: 62, y: 184),
+        "1b": P(x: 148, y: 180), "2b": P(x: 126, y: 165), "ss": P(x: 82, y: 165), "3b": P(x: 60, y: 180),
         "lf": P(x: 46, y: 138), "cf": P(x: 104, y: 130), "rf": P(x: 162, y: 138)]
     static let fielderKeys = ["1b", "2b", "ss", "3b", "lf", "cf", "rf"]
     static let lineup: [Batter] = [
@@ -447,7 +447,7 @@ final class GameEngine {
     /// Keeps a ball in play inside the foul lines (they run from home plate
     /// through first and third base).
     func fair(_ x: Double, _ y: Double, margin: Double = 6) -> Double {
-        let half = max(margin + 1, (232 - y) * 36 / 42)
+        let half = max(margin + 1, (232 - y))   // the painted foul lines run at 45° from the plate
         return clamp(x, 104 - half + margin, 104 + half - margin)
     }
 

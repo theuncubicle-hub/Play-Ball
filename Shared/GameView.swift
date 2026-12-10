@@ -726,13 +726,13 @@ extension Painter {
         let t = e.now
         if e.tarp > 0 {
             let k = ease(e.tarp)
-            let tarp = poly([P(x: 104, y: 246), P(x: lerp(104, 164, k), y: lerp(246, 190, k)), P(x: 104, y: lerp(246, 132, k)), P(x: lerp(104, 44, k), y: lerp(246, 190, k))])
+            let tarp = poly([P(x: 104, y: 246), P(x: lerp(104, 162, k), y: lerp(246, 190, k)), P(x: 104, y: lerp(246, 140, k)), P(x: lerp(104, 46, k), y: lerp(246, 190, k))])
             g.fill(tarp, with: .color(Color(red: 0.16, green: 0.27, blue: 0.55, opacity: 0.95)))
             var seams = Path()
             for i in 1..<5 {
                 let f = Double(i) / 5
-                seams.move(to: pt(lerp(44, 104, f) * k + 104 * (1 - k), lerp(190, 132, f) * k + 246 * (1 - k)))
-                seams.addLine(to: pt(lerp(104, 164, f) * k + 104 * (1 - k), lerp(246, 190, f) * k + 246 * (1 - k)))
+                seams.move(to: pt(lerp(46, 104, f) * k + 104 * (1 - k), lerp(190, 140, f) * k + 246 * (1 - k)))
+                seams.addLine(to: pt(lerp(104, 162, f) * k + 104 * (1 - k), lerp(246, 190, f) * k + 246 * (1 - k)))
             }
             g.stroke(seams, with: .color(.white.opacity(0.25)), lineWidth: 0.4)
             if e.tarp < 1 { for i in 0..<4 { player(g, lerp(60, 148, Double(i) / 3), 200 - e.tarp * 20 + Double(i % 2) * 4, hex("#3a4a6a"), hex("#222222"), 0.7, stride: sin(t * 12 + Double(i)) * 1.2) } }
