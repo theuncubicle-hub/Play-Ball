@@ -1,0 +1,20 @@
+# Fills in the App Store listing (ci/store_listing.json) in App Store Connect.
+name: Store listing
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Steps to run (blank = all). info age version review price screens
+        default: ""
+jobs:
+  listing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyjwt cryptography requests
+      - env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 ci/store_listing.py ${{ inputs.steps }}
