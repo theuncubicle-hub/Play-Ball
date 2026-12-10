@@ -138,6 +138,8 @@ final class GameEngine {
     var fountainT = 0.0
     var oceanBubble = 0.0, angryT = 0.0
     var forceWater = false
+    var oceanPlan: (inning: Int, pitch: Int)? = nil
+    var halfPitches = 0
     // Easter eggs, weather and holidays (see Eggs.swift)
     var egg: Egg? = nil
     var pendingEgg: String? = nil, forceEgg: String? = nil
@@ -247,6 +249,8 @@ final class GameEngine {
         runners = []; batterBat = 0; batterState = "box"; queue = []; wait = 1.2
         if g.mode == "derby" { derbyReset() }
         if g.mode == "play" { later(0.6) { [self] in say("Top 1: you're pitching") } }
+        oceanPlan = (g.mode == "play" && g.park == "sf") ? (1 + Int(rnd() * Double(min(3, g.N))) % min(3, g.N), 1 + Int(rnd() * 8)) : nil
+        halfPitches = 0
     }
 
     func addAB(hit: Bool = false, hr: Bool = false) {
@@ -467,10 +471,10 @@ final class GameEngine {
             pst = nil
             if g.top {
                 if g.inn >= g.N && g.us > g.them { endGame(); return }
-                g.top = false; let inn = g.inn; later(1.4) { [self] in say("Bottom \(inn): you're batting") }; wait = 3.2; return
+                g.top = false; halfPitches = 0; let inn = g.inn; later(1.4) { [self] in say("Bottom \(inn): you're batting") }; wait = 3.2; return
             }
             if g.inn >= g.N && g.us != g.them { endGame(); return }
-            g.inn += 1; g.top = true; let inn = g.inn; later(1.4) { [self] in say("Top \(inn): you're pitching") }; wait = 3.2; return
+            g.inn += 1; g.top = true; halfPitches = 0; let inn = g.inn; later(1.4) { [self] in say("Top \(inn): you're pitching") }; wait = 3.2; return
         }
         if g.inn >= 9 && g.us != g.them { endGame(); return }
         g.inn += 1; let add = pois(0.5); g.them += add
@@ -567,8 +571,13 @@ final class GameEngine {
                 else { res = "inplay"; o = HitOpt(hit: rnd() < 0.2 + 0.28 * q, fly: rnd() < 0.4 + 0.3 * b.pow) }
             }
         } else { res = inZ ? "take" : "ball" }
-        // Testing mode: in San Francisco, LA hits one into the bay about every 3rd pitch.
-        if eggsOften && g.park == "sf" && rnd() < 0.35 { res = "hr"; forceWater = true }
+        // San Francisco, Play Ball: LA gets one into the bay in one of the first
+        // 3 innings (random inning, random point in it), so you'll see the ocean moment.
+        halfPitches += 1
+        if let plan = oceanPlan, g.top, g.park == "sf", g.inn >= plan.inning, halfPitches >= plan.pitch,
+           inZ || g.inn > plan.inning || g.inn >= min(3, g.N) && halfPitches >= plan.pitch + 4 {
+            res = "hr"; forceWater = true; oceanPlan = nil
+        }
         let sum = ["ball": "Ball", "take": "Called strike", "whiff": "Swinging strike", "foul": "Foul ball"][res]
         lastLoc = (lx, ly, 2.2, res); p.prev = p.type; p.phase = "wait"; pst = p
         throwPitch(dur, ex: 100 + clamp(lx, -2, 2) * 4.5, ey: 221 - clamp(ly, -2, 2) * 3, bx: T.bx, by: T.by)
