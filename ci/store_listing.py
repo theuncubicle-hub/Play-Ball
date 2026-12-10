@@ -50,10 +50,12 @@ print("App info", info["id"], info["attributes"].get("state") or info["attribute
 
 if step("info"):
     locs = call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]
-    attrs = {"name": CFG["name"], "subtitle": CFG["subtitle"], "privacyPolicyUrl": CFG["privacyUrl"]}
+    attrs = {"subtitle": CFG["subtitle"], "privacyPolicyUrl": CFG["privacyUrl"]}
     en = next((l for l in locs if l["attributes"]["locale"] == "en-US"), None)
     if en:
         call("PATCH", f"/v1/appInfoLocalizations/{en['id']}", {"data": {"type": "appInfoLocalizations", "id": en["id"], "attributes": attrs}})
+        if en["attributes"]["name"] != CFG["name"]:
+            call("PATCH", f"/v1/appInfoLocalizations/{en['id']}", {"data": {"type": "appInfoLocalizations", "id": en["id"], "attributes": {"name": CFG["name"]}}})
     else:
         call("POST", "/v1/appInfoLocalizations", {"data": {"type": "appInfoLocalizations", "attributes": {"locale": "en-US", **attrs},
              "relationships": {"appInfo": {"data": {"type": "appInfos", "id": info["id"]}}}}})
@@ -65,13 +67,24 @@ if step("info"):
          "attributes": {"contentRightsDeclaration": "DOES_NOT_USE_THIRD_PARTY_CONTENT"}}})
     print("  name / subtitle / privacy URL / category / content rights sent")
 
+if "names" in ONLY:
+    locs = call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]
+    en = next(l for l in locs if l["attributes"]["locale"] == "en-US")
+    original = en["attributes"]["name"]
+    print(f"Name check (current name: {original})")
+    for cand in CFG.get("nameCandidates", []):
+        r = S.patch(API + f"/v1/appInfoLocalizations/{en['id']}", data=json.dumps({"data": {"type": "appInfoLocalizations", "id": en["id"], "attributes": {"name": cand}}}), timeout=60)
+        print(f"  {'AVAILABLE ' if r.status_code < 400 else 'taken     '} {cand}" + ("" if r.status_code < 400 else f"  ({r.json()['errors'][0]['code']})"))
+    S.patch(API + f"/v1/appInfoLocalizations/{en['id']}", data=json.dumps({"data": {"type": "appInfoLocalizations", "id": en["id"], "attributes": {"name": original}}}), timeout=60)
+    print(f"  name put back to {original}")
+
 if step("age"):
     ad = call("GET", f"/v1/appInfos/{info['id']}/ageRatingDeclaration")
     if ad:
         ad = ad["data"]
         new = {}
         for k, v in ad["attributes"].items():
-            if k in ("kidsAgeBand",):
+            if k in ("kidsAgeBand", "developerAgeRatingInfoUrl"):
                 continue
             if isinstance(v, bool) or (v is None and k.startswith(("is", "has", "unrestricted", "gambling", "advertising", "lootBox", "messaging", "parental", "userGenerated", "ageAssurance", "healthOrWellness"))):
                 new[k] = False
@@ -88,6 +101,7 @@ if step("age"):
             errs = r.json().get("errors", [])
             bad = [e.get("source", {}).get("pointer", "").split("/")[-1] for e in errs]
             bad = [b for b in bad if b in new]
+            print("  age errors:", [(e.get("source", {}).get("pointer"), e.get("detail")) for e in errs][:6])
             if not bad:
                 problems.append("age rating: " + r.text[:500]); print("  ! age", r.text[:500]); break
             for b in bad:

@@ -1,5 +1,5 @@
 {
- "name": "Let's Play Ball",
+ "name": "Time to Play Ball",
  "subtitle": "Ballpark clock for your wrist",
  "privacyUrl": "https://github.com/theuncubicle-hub/Play-Ball/blob/main/PRIVACY.md",
  "supportUrl": "https://github.com/theuncubicle-hub/Play-Ball/blob/main/SUPPORT.md",
@@ -18,5 +18,14 @@
  "screenshotSets": {
   "APP_IPHONE_67": "iphone",
   "APP_WATCH_ULTRA": "watch"
- }
+ },
+ "nameCandidates": [
+  "Let's Play Ball!",
+  "Let's Play Ball: Watch Game",
+  "Let's Play Ball - Ballpark Clock",
+  "Let's Play Ball: Baseball Clock",
+  "Lets Play Ball",
+  "Let\u2019s Play Ball",
+  "Let's Play Ball Watch"
+ ]
 }
