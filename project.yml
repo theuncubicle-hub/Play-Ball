@@ -106,3 +106,25 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         CODE_SIGN_STYLE: Automatic
         SKIP_INSTALL: true
+
+  # UI test that walks through the app for the App Review screen recording (not part of the shipped app).
+  PlayBallUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PlayBall
+    settings:
+      base:
+        TEST_TARGET_NAME: PlayBall
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.theuncubicle.playball.uitests
+
+schemes:
+  PlayBallDemo:
+    build:
+      targets:
+        PlayBall: all
+        PlayBallUITests: [test]
+    test:
+      targets: [PlayBallUITests]
