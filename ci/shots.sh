@@ -51,14 +51,14 @@ P=com.theuncubicle.playball; W=com.theuncubicle.playball.watchkitapp
 # Warm-up launches (the first launch after install does first-run setup)
 for D in "$PHONE:$P" "$WATCH:$W"; do xcrun simctl launch "${D%%:*}" "${D##*:}" >/dev/null; sleep 10; xcrun simctl terminate "${D%%:*}" "${D##*:}"; done
 # iPhone (home runs land about 6-8 s after launch)
-shoot iphone "$PHONE" $P 1_la_hr      hr   la  day   6 13 0.5
-shoot iphone "$PHONE" $P 2_nyb_hr     hr   nyb night 6 13 0.5
+shoot iphone "$PHONE" $P 1_la_hr      hr   la  day   6 11 0.5
+shoot iphone "$PHONE" $P 2_nyb_hr     hr   nyb night 6 11 0.5
 shoot iphone "$PHONE" $P 3_den_night  game den night 6 12 3
 shoot iphone "$PHONE" $P 4_sf_day     game sf  day   6 12 3
-shoot iphone "$PHONE" $P 5_atl_hr     hr   atl night 6 13 0.5
+shoot iphone "$PHONE" $P 5_atl_hr     hr   atl night 6 11 0.5
 # Watch
-shoot watch  "$WATCH" $W 1_la_night_hr hr  la  night 6 13 0.5
+shoot watch  "$WATCH" $W 1_la_night_hr hr  la  night 6 11 0.5
 shoot watch  "$WATCH" $W 2_den_day    game den day   6 12 3
 shoot watch  "$WATCH" $W 3_chi_night  game chi night 6 12 3
-shoot watch  "$WATCH" $W 4_sf_day_hr  hr   sf  day   6 13 0.5
+shoot watch  "$WATCH" $W 4_sf_day_hr  hr   sf  day   6 11 0.5
 ls -R "$OUT" | head -200
