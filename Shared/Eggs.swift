@@ -11,7 +11,7 @@ let eggNames: [(key: String, name: String)] = [
     ("proposal", "Proposal"), ("birthday", "Happy birthday"), ("opening", "Opening Day"),
     ("july4", "Fourth of July"),
     ("raindelay", "Rain delay"), ("capshuffle", "Cap shuffle"), ("noise", "Make some noise"),
-    ("blimp", "Blimp flyover")]
+    ("blimp", "Blimp flyover"), ("ocean", "Into the bay (San Francisco)")]
 
 struct Egg {
     var type: String
@@ -167,7 +167,7 @@ extension GameEngine {
             if eggTimer <= 0 {
                 let countKey = "eggsToday", used = Shared.defaults.string(forKey: "eggsDay") == today ? Shared.defaults.integer(forKey: countKey) : 0
                 if eggsOften {
-                    var pool = eggNames.map { $0.key }
+                    var pool = eggNames.map { $0.key }.filter { $0 != "ocean" }   // earned only in real SF play
                     if !(soundOn && g.auto && takeover == nil) { pool.removeAll { $0 == "stretch" } }
                     if g.mode == "play" && g.top { pool.removeAll { $0 == "fancatch" || $0 == "brokenbat" } }
                     let unfound = pool.filter { !GameEngine.foundEggs.contains($0) }

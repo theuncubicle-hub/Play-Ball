@@ -531,7 +531,7 @@ final class GameEngine {
             later(8.2) { [self] in
                 oceanBubble = 0; camT = World.wide; angryT = 3.5
                 for i in runners.indices { runners[i].trot = false; runners[i].speed = 1 }
-                say("\(rival) home run · into the bay")
+                say("\(rival) home run · into the bay"); markFound("ocean")
             }
             batterState = "trot"; wait = 1.5; return
         }
