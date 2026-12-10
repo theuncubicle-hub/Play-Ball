@@ -262,7 +262,8 @@ if step("build"):
 # ---- Submit for review (only when asked by name) ----
 if "submit" in ONLY and not problems:
     subs = call("GET", "/v1/reviewSubmissions", **{"filter[app]": app_id, "filter[platform]": "IOS"})["data"]
-    sub = next((x for x in subs if x["attributes"]["state"] == "READY_FOR_REVIEW"), None)
+    print("  submissions:", [(x["id"][:8], x["attributes"]["state"]) for x in subs])
+    sub = next((x for x in subs if x["attributes"]["state"] in ("UNRESOLVED_ISSUES", "READY_FOR_REVIEW")), None)
     if not sub:
         sub = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
                    "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
