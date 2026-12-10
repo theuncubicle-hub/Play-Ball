@@ -54,6 +54,12 @@ else:
         "relationships": {"appEvent": {"data": {"type": "appEvents", "id": ev["id"]}}}}})["data"]
 
 have = call("GET", f"/v1/appEventLocalizations/{loc['id']}/appEventScreenshots")["data"]
+for h in have:  # replace media whose file changed in the repo
+    kind = h["attributes"]["appEventAssetType"]
+    f = {"EVENT_CARD": "ci/event/event_card.png", "EVENT_DETAILS_PAGE": "ci/event/event_details.png"}.get(kind)
+    if f and h["attributes"].get("fileSize") != os.path.getsize(f):
+        call("DELETE", f"/v1/appEventScreenshots/{h['id']}"); print("replacing", kind)
+have = call("GET", f"/v1/appEventLocalizations/{loc['id']}/appEventScreenshots")["data"]
 have_types = {h["attributes"]["appEventAssetType"] for h in have}
 for f, kind in (("ci/event/event_card.png", "EVENT_CARD"), ("ci/event/event_details.png", "EVENT_DETAILS_PAGE")):
     if kind in have_types: print("media exists", kind); continue
