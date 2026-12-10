@@ -27,7 +27,7 @@ problems = []
 def call(method, path, body=None, ok_fail=False, **params):
     r = S.request(method, API + path, params=params or None, data=json.dumps(body) if body else None, timeout=60)
     if r.status_code >= 400:
-        msg = f"{method} {path}: HTTP {r.status_code} {r.text[:600]}"
+        msg = f"{method} {path}: HTTP {r.status_code} {r.text[:5000]}"
         print("  ! " + msg)
         if not ok_fail:
             problems.append(msg)
