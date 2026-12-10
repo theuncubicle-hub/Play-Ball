@@ -4,7 +4,7 @@ import WeatherKit
 @main
 struct PlayBallApp: App {
     @Environment(\.scenePhase) private var phase
-    init() { SettingsSync.shared.start() }
+    init() { ShotMode.prepare(); SettingsSync.shared.start() }
     var body: some Scene {
         WindowGroup { HomeView().preferredColorScheme(.dark) }
             .onChange(of: phase) { _, p in if p != .active { SettingsSync.shared.appWillLeave() } }
@@ -56,6 +56,10 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showMenu) { ModeMenu().presentationDetents([.medium, .large]) }
+        .onAppear {
+            ShotMode.stage()
+            if ShotMode.scene == "menu" { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { showMenu = true } }
+        }
     }
 
     private var field: some View {

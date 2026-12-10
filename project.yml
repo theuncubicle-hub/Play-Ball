@@ -1,6 +1,6 @@
 # XcodeGen spec. The cloud build turns this into an Xcode project,
 # so nobody has to open Xcode on a Mac.
-# App Store name: "Time to Play Ball"  ·  Home screen name: "Play Ball"
+# App Store name: "Let's Play Ball"  ·  Home screen name: "Play Ball"
 name: PlayBall
 options:
   bundleIdPrefix: com.theuncubicle
@@ -84,7 +84,7 @@ targets:
     sources:
       - path: Widgets
       - path: Shared
-        excludes: ["Sync.swift", "GameView.swift", "Engine.swift", "SoundBoard.swift", "ModeMenu.swift", "Eggs.swift", "WeatherStore.swift", "Sounds/**"]
+        excludes: ["Sync.swift", "GameView.swift", "Engine.swift", "SoundBoard.swift", "ModeMenu.swift", "Eggs.swift", "WeatherStore.swift", "ShotMode.swift", "Sounds/**"]
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework

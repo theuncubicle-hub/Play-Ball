@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct PlayBallWatchApp: App {
     @Environment(\.scenePhase) private var phase
-    init() { SettingsSync.shared.start() }
+    init() { ShotMode.prepare(); SettingsSync.shared.start() }
     var body: some Scene {
         WindowGroup { WatchRootView() }
             .onChange(of: phase) { _, p in if p != .active { SettingsSync.shared.appWillLeave() } }
@@ -32,5 +32,9 @@ struct WatchRootView: View {
         .background(Color.black)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showMenu) { ModeMenu() }
+        .onAppear {
+            ShotMode.stage()
+            if ShotMode.scene == "menu" { DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { showMenu = true } }
+        }
     }
 }
