@@ -99,18 +99,18 @@ if step("age"):
             if r.status_code < 400:
                 print("  age rating: everything set to none (4+)"); break
             errs = r.json().get("errors", [])
-            bad = [e.get("source", {}).get("pointer", "").split("/")[-1] for e in errs]
-            bad = [b for b in bad if b in new]
-            print("  age errors:", [(e.get("source", {}).get("pointer"), e.get("detail")) for e in errs][:6])
-            if not bad:
-                problems.append("age rating: " + r.text[:500]); print("  ! age", r.text[:500]); break
-            for b in bad:
-                v = new.pop(b)
-                if isinstance(v, str):  # maybe it wanted a boolean, or the other way round
-                    new[b] = False
-                elif v is False:
-                    new[b] = "NONE"
-                print(f"  age: adjusted {b}")
+            changed = False
+            for e in errs:
+                k = e.get("source", {}).get("pointer", "").split("/")[-1]
+                det = e.get("detail", "")
+                if k not in new:
+                    continue
+                if "Expected a BOOLEAN" in det and new[k] is not False:
+                    new[k] = False; changed = True
+                elif ("Expected a STRING" in det or "Expected one of" in det) and new[k] != "NONE":
+                    new[k] = "NONE"; changed = True
+            if not changed:
+                print("  ! age", r.text[:800]); problems.append("age rating: " + r.text[:400]); break
 
 # ---- Version: description, keywords, copyright, review contact ----
 vers = call("GET", f"/v1/apps/{app_id}/appStoreVersions", **{"filter[platform]": "IOS"})["data"]
