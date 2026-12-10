@@ -114,7 +114,7 @@ if step("age"):
 
 # ---- Version: description, keywords, copyright, review contact ----
 vers = call("GET", f"/v1/apps/{app_id}/appStoreVersions", **{"filter[platform]": "IOS"})["data"]
-ver = next((v for v in vers if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED")), None)
+ver = next((v for v in vers if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "PENDING_DEVELOPER_RELEASE", "WAITING_FOR_REVIEW", "IN_REVIEW")), None)
 if not ver:
     print("No editable version; creating 1.0")
     ver = call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": {"platform": "IOS", "versionString": "1.0"},
@@ -123,7 +123,7 @@ print("Version", ver["attributes"]["versionString"], ver["attributes"]["appStore
 
 if step("version"):
     call("PATCH", f"/v1/appStoreVersions/{ver['id']}", {"data": {"type": "appStoreVersions", "id": ver["id"],
-         "attributes": {"copyright": CFG["copyright"], "releaseType": "AFTER_APPROVAL"}}})
+         "attributes": {"copyright": CFG["copyright"], "releaseType": "MANUAL"}}})
     vlocs = call("GET", f"/v1/appStoreVersions/{ver['id']}/appStoreVersionLocalizations")["data"]
     attrs = {"description": CFG["description"], "keywords": CFG["keywords"], "promotionalText": CFG["promo"],
              "supportUrl": CFG["supportUrl"]}
@@ -229,6 +229,45 @@ if step("screens"):
             upload_set(en["id"], display, files)
         else:
             print(f"  no screenshots in {folder}")
+
+# ---- Attach the build ----
+if step("build"):
+    b = call("GET", "/v1/builds", **{"filter[app]": app_id, "filter[version]": CFG["buildNumber"], "filter[preReleaseVersion.platform]": "IOS"})["data"]
+    if not b:
+        problems.append(f"build {CFG['buildNumber']} not found")
+    else:
+        b = b[0]
+        print(f"  build {CFG['buildNumber']}: {b['attributes']['processingState']}, encryption answered: {b['attributes'].get('usesNonExemptEncryption')}")
+        if b["attributes"].get("usesNonExemptEncryption") is None:
+            call("PATCH", f"/v1/builds/{b['id']}", {"data": {"type": "builds", "id": b["id"], "attributes": {"usesNonExemptEncryption": False}}})
+        call("PATCH", f"/v1/appStoreVersions/{ver['id']}/relationships/build", {"data": {"type": "builds", "id": b["id"]}})
+        print("  build attached to version", ver["attributes"]["versionString"])
+
+# ---- Submit for review (only when asked by name) ----
+if "submit" in ONLY and not problems:
+    subs = call("GET", "/v1/reviewSubmissions", **{"filter[app]": app_id, "filter[platform]": "IOS"})["data"]
+    sub = next((x for x in subs if x["attributes"]["state"] == "READY_FOR_REVIEW"), None)
+    if not sub:
+        sub = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {"platform": "IOS"},
+                   "relationships": {"app": {"data": {"type": "apps", "id": app_id}}}}})["data"]
+    items = call("GET", f"/v1/reviewSubmissions/{sub['id']}/items")["data"]
+    if not items:
+        call("POST", "/v1/reviewSubmissionItems", {"data": {"type": "reviewSubmissionItems", "relationships": {
+             "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sub["id"]}},
+             "appStoreVersion": {"data": {"type": "appStoreVersions", "id": ver["id"]}}}}})
+    if not problems:
+        r = call("PATCH", f"/v1/reviewSubmissions/{sub['id']}", {"data": {"type": "reviewSubmissions", "id": sub["id"], "attributes": {"submitted": True}}})
+        if r:
+            print("  SUBMITTED for review:", r["data"]["attributes"]["state"])
+
+# ---- Release an approved version (only when asked by name) ----
+if "release" in ONLY:
+    v = call("GET", f"/v1/appStoreVersions/{ver['id']}")["data"] if ver else None
+    print("  version state:", v["attributes"]["appStoreState"] if v else None)
+    if v and v["attributes"]["appStoreState"] == "PENDING_DEVELOPER_RELEASE":
+        if call("POST", "/v1/appStoreVersionReleaseRequests", {"data": {"type": "appStoreVersionReleaseRequests",
+                "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": ver["id"]}}}}}):
+            print("  RELEASED to the App Store")
 
 print("\nDone." if not problems else "\nProblems:\n" + "\n".join(problems))
 sys.exit(1 if problems else 0)

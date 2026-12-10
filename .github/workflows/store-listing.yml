@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       steps:
-        description: Steps to run (blank = all). info age version review price screens
+        description: Steps (blank = all setup). info age version review price screens build | submit | release
         default: ""
 jobs:
   listing:

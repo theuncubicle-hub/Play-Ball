@@ -1,5 +1,5 @@
 {
- "name": "Time to Play Ball",
+ "name": "Let's Play Ball: Watch Game",
  "subtitle": "Ballpark clock for your wrist",
  "privacyUrl": "https://github.com/theuncubicle-hub/Play-Ball/blob/main/PRIVACY.md",
  "supportUrl": "https://github.com/theuncubicle-hub/Play-Ball/blob/main/SUPPORT.md",
@@ -9,9 +9,9 @@
  "promo": "Every hour on the hour, someone goes deep. Seven ballparks, live on your wrist and your iPhone.",
  "description": "A live baseball game that keeps time. Every hour on the hour, someone goes deep.\n\nLet's Play Ball turns your Apple Watch and iPhone into an animated ballpark. A game plays all day in real time, even when the screen is off. Glance at your wrist for the score, or tap to step up and swing.\n\n\u2022 7 ballparks, each with its own skyline, scoreboard, home team and rival\n\u2022 A home run at the top of every hour\n\u2022 Play Ball: bat and pitch in 3, 5 or 9 innings\n\u2022 Home Run Derby: pick your hitter, 10 outs\n\u2022 Full Season: chase a 162-game record\n\u2022 Live-score complications for your watch face\n\u2022 Hand-off between iPhone and Apple Watch\n\u2022 15 hidden easter eggs to collect\n\u2022 Real local weather, day and night games\n\nOne-time purchase. No ads, no subscriptions, no data collected.\n\nLet's Play Ball is not affiliated with, endorsed by or sponsored by Major League Baseball or any team.",
  "review": {
-  "contactFirstName": "",
-  "contactLastName": "",
-  "contactPhone": "",
+  "contactFirstName": "Michael",
+  "contactLastName": "Bartlett",
+  "contactPhone": "+1 719-582-8344",
   "contactEmail": "theuncubicle@gmail.com",
   "notes": "No sign-in needed. The game plays by itself in real time; tap the field to swing. Open the menu (top-left) to switch ballparks and modes (Play Ball, Home Run Derby, Full Season). On Apple Watch, tap the top-left corner for the menu. Add the live score to a watch face as a complication. Weather uses Apple WeatherKit for a fixed ballpark location; the app does not use the user's location. Not affiliated with MLB or any team; all team names, players and ballparks are fictional."
  },
@@ -27,5 +27,6 @@
   "Lets Play Ball",
   "Let\u2019s Play Ball",
   "Let's Play Ball Watch"
- ]
+ ],
+ "buildNumber": "27"
 }
