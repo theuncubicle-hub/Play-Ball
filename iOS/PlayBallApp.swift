@@ -6,7 +6,8 @@ struct PlayBallApp: App {
     @Environment(\.scenePhase) private var phase
     init() { ShotMode.prepare(); SettingsSync.shared.start() }
     var body: some Scene {
-        WindowGroup { HomeView().preferredColorScheme(.dark) }
+        // playball:// links (App Store In-App Events) just open the app on the game.
+        WindowGroup { HomeView().preferredColorScheme(.dark).onOpenURL { _ in } }
             .onChange(of: phase) { _, p in if p != .active { SettingsSync.shared.appWillLeave() } }
     }
 }
