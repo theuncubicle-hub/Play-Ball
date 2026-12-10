@@ -34,7 +34,7 @@ def frame(src, out, title, sub):
         else:
             cur = test
     lines.append(cur)
-    y = 170
+    y = 170 + (68 if len(lines) == 1 else 0)   # one-line titles sit centred in the same band
     for ln in lines:
         d.text((W / 2, y), ln, font=f, fill="white", anchor="ma"); y += 136
     fs = ImageFont.truetype(SEMI, 58)
@@ -44,7 +44,7 @@ def frame(src, out, title, sub):
     shot = Image.open(src).convert("RGB")
     sw = int(W * 0.84); sh = int(shot.height * sw / shot.width)
     shot = shot.resize((sw, sh), Image.LANCZOS)
-    x0, y0 = (W - sw) // 2, y + 170
+    x0, y0 = (W - sw) // 2, 170 + 2 * 136 + 196   # every screen starts at the same height
     mask = Image.new("L", (sw, sh), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, sw - 1, sh - 1], radius=110, fill=255)
     shadow = Image.new("L", (W, H), 0)
