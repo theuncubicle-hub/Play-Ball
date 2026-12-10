@@ -84,7 +84,7 @@ if step("age"):
         ad = ad["data"]
         new = {}
         for k, v in ad["attributes"].items():
-            if k in ("kidsAgeBand", "developerAgeRatingInfoUrl"):
+            if k in ("kidsAgeBand", "developerAgeRatingInfoUrl", "gracRatingClassificationNumber", "ageRatingOverride", "koreaAgeRatingOverride") or k.endswith(("Url", "Number")):
                 continue
             if isinstance(v, bool) or (v is None and k.startswith(("is", "has", "unrestricted", "gambling", "advertising", "lootBox", "messaging", "parental", "userGenerated", "ageAssurance", "healthOrWellness"))):
                 new[k] = False
