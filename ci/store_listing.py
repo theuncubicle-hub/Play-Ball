@@ -193,6 +193,22 @@ if step("price"):
     else:
         print("  availability already set")
 
+# ---- Leave out territories (e.g. China mainland needs a government game license) ----
+if "territories" in ONLY:
+    av = call("GET", f"/v1/apps/{app_id}/appAvailabilityV2")["data"]
+    nxt, params = f"/v2/appAvailabilities/{av['id']}/territoryAvailabilities", {"include": "territory", "limit": 200}
+    while nxt:
+        r = call("GET", nxt, **params) if params else S.get(nxt, timeout=60).json()
+        params = None
+        for ta in r["data"]:
+            t = ta["relationships"]["territory"]["data"]["id"]
+            if t in CFG.get("excludeTerritories", []):
+                print(f"  {t}: available={ta['attributes'].get('available')}")
+                if ta["attributes"].get("available"):
+                    if call("PATCH", f"/v1/territoryAvailabilities/{ta['id']}", {"data": {"type": "territoryAvailabilities", "id": ta["id"], "attributes": {"available": False}}}):
+                        print(f"  {t}: removed")
+        nxt = r.get("links", {}).get("next")
+
 # ---- Screenshots ----
 def upload_set(loc_id, display, files):
     sets = call("GET", f"/v1/appStoreVersionLocalizations/{loc_id}/appScreenshotSets")["data"]

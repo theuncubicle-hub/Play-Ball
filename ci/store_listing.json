@@ -28,5 +28,8 @@
   "Let\u2019s Play Ball",
   "Let's Play Ball Watch"
  ],
- "buildNumber": "27"
+ "buildNumber": "27",
+ "excludeTerritories": [
+  "CHN"
+ ]
 }
