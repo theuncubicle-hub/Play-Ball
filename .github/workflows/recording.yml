@@ -42,7 +42,5 @@ jobs:
           git config --global user.name "recording-bot"; git config --global user.email "actions@users.noreply.github.com"
           URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           cd rec && git init -q -b recording
-          for f in $(find . -type f | sort); do
-            git add "$f" && git commit -qm "add $f"
-            for i in 1 2 3; do git push -f "$URL" recording && break; sleep 10; done
-          done
+          git add -A && git commit -qm "Recording from run ${{ github.run_number }}"
+          for i in 1 2 3; do git push -f "$URL" recording && break; sleep 10; done
