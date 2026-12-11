@@ -19,7 +19,7 @@ grep -q "error:" build.log && { grep "error:" build.log | sort -u | head -20 | s
 xcodebuild build -project PlayBall.xcodeproj -scheme PlayBallWatch -destination "id=$WATCH" -derivedDataPath "$PWD/dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
 
 xcrun simctl boot "$PHONE" 2>/dev/null; xcrun simctl bootstatus "$PHONE" -b >/dev/null
-xcrun simctl status_bar "$PHONE" override --time "10:00" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+xcrun simctl status_bar "$PHONE" override --time "2026-12-11T10:00:00Z" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
 xcrun simctl install "$PHONE" "$(find dd/Build/Products/Debug-iphonesimulator -maxdepth 1 -name PlayBall.app | head -1)"
 P=com.theuncubicle.playball; W=com.theuncubicle.playball.watchkitapp
 xcrun simctl launch "$PHONE" $P >/dev/null; sleep 8; xcrun simctl terminate "$PHONE" $P
@@ -46,7 +46,7 @@ for park in la sf nyb bos chi atl den; do
 done
 # watch
 xcrun simctl boot "$WATCH" 2>/dev/null; xcrun simctl bootstatus "$WATCH" -b >/dev/null
-xcrun simctl status_bar "$WATCH" override --time "10:00" 2>&1 | head -2 || true
+xcrun simctl status_bar "$WATCH" override --time "2026-12-11T10:00:00Z" 2>&1 | head -2 || true
 xcrun simctl install "$WATCH" "$(find dd/Build/Products/Debug-watchsimulator -maxdepth 1 -name PlayBallWatch.app | head -1)"
 xcrun simctl launch "$WATCH" $W >/dev/null; sleep 8; xcrun simctl terminate "$WATCH" $W
 rec "$WATCH" $W "$OUT/watch/hr.mp4" 20 hr la

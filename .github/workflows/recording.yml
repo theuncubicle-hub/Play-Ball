@@ -25,16 +25,24 @@ jobs:
       - run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
+      - name: Install ffmpeg (in the background while recording)
+        run: (HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg > /tmp/ffmpeg-install.log 2>&1; echo done > /tmp/ffmpeg-ready) &
       - run: bash ci/${{ inputs.script || 'record2.sh' }}
       - name: Save to the recording branch
-        timeout-minutes: 8
+        timeout-minutes: 20
         run: |
           [ -d rec2 ] && rm -rf rec && mv rec2 rec
-          cp test.log rec/ 2>/dev/null || true
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg >/dev/null 2>&1 || true
-          for f in $(find rec -name "*.mp4"); do ffmpeg -y -loglevel error -i "$f" -vf "scale=trunc(iw*2/3/2)*2:-2" -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p -movflags +faststart "${f%.mp4}_small.mp4" && rm "$f"; done
-          ls -la rec
+          for i in $(seq 1 60); do [ -f /tmp/ffmpeg-ready ] && break; sleep 5; done
+          which ffmpeg || tail -5 /tmp/ffmpeg-install.log
+          for f in $(find rec -name "*.mp4"); do
+            ffmpeg -y -loglevel error -i "$f" -vf "scale=trunc(iw*2/3/2)*2:-2,fps=30" -c:v libx264 -crf 23 -preset veryfast -pix_fmt yuv420p -movflags +faststart "${f%.mp4}_small.mp4" && rm "$f"
+          done
+          find rec -type f -exec ls -la {} \;
+          git config --global http.postBuffer 524288000
+          git config --global user.name "recording-bot"; git config --global user.email "actions@users.noreply.github.com"
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           cd rec && git init -q -b recording
-          git config user.name "recording-bot"; git config user.email "actions@users.noreply.github.com"
-          git add -A && git commit -qm "Recording from run ${{ github.run_number }}"
-          for i in 1 2 3; do git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" recording && break; sleep 10; done
+          for f in $(find . -type f | sort); do
+            git add "$f" && git commit -qm "add $f"
+            for i in 1 2 3; do git push -f "$URL" recording && break; sleep 10; done
+          done
