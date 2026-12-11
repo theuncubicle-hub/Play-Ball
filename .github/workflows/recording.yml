@@ -3,6 +3,10 @@ name: Recording
 on:
   workflow_dispatch:
     inputs:
+      script:
+        type: choice
+        options: [record.sh, record2.sh]
+        default: record2.sh
       runner:
         type: choice
         options: [macos-26, xcode-27]
@@ -21,13 +25,14 @@ jobs:
       - run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate
-      - run: bash ci/record.sh
+      - run: bash ci/${{ inputs.script || 'record2.sh' }}
       - name: Save to the recording branch
         timeout-minutes: 8
         run: |
+          [ -d rec2 ] && rm -rf rec && mv rec2 rec
           cp test.log rec/ 2>/dev/null || true
           HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg >/dev/null 2>&1 || true
-          for f in rec/*.mp4; do ffmpeg -y -loglevel error -i "$f" -vf "scale=trunc(iw*2/3/2)*2:-2" -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p -movflags +faststart "${f%.mp4}_small.mp4" && rm "$f"; done
+          for f in $(find rec -name "*.mp4"); do ffmpeg -y -loglevel error -i "$f" -vf "scale=trunc(iw*2/3/2)*2:-2" -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p -movflags +faststart "${f%.mp4}_small.mp4" && rm "$f"; done
           ls -la rec
           cd rec && git init -q -b recording
           git config user.name "recording-bot"; git config user.email "actions@users.noreply.github.com"

@@ -79,4 +79,15 @@ final class DemoWalkthrough: XCTestCase {
         if done.exists { done.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95))) }
         pause(6)
     }
+
+    /// "Want in? Just tap and you're up": a night game at 10:00, then taps to take over and swing.
+    func testTapToSwing() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "game", "-shotPark", "la", "-shotSky", "night", "-shotClock", "22:00"]
+        app.launch()
+        pause(7)
+        let field = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.80))
+        for _ in 0..<6 { field.tap(); pause(2.6) }
+        pause(3)
+    }
 }

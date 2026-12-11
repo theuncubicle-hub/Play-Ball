@@ -257,8 +257,9 @@ private struct Painter {
             return e.flash > 0 && Int(e.flash * (e.slamT > 0 ? 5 : 3.3)) % 2 == 0
         }()
         let cal = Calendar.current
-        let h12 = cal.component(.hour, from: date) % 12 == 0 ? 12 : cal.component(.hour, from: date) % 12
-        let mm = String(format: "%02d", cal.component(.minute, from: date))
+        let shown = ShotMode.clock ?? date
+        let h12 = cal.component(.hour, from: shown) % 12 == 0 ? 12 : cal.component(.hour, from: shown) % 12
+        let mm = String(format: "%02d", cal.component(.minute, from: shown))
         for i in 0..<2 {
             let cx = i == 0 ? 56.0 : 152.0
             let (bg, h) = boardSpace(g, i)

@@ -6,6 +6,14 @@ import Foundation
 enum ShotMode {
     static var scene: String? { UserDefaults.standard.string(forKey: "shot") }
 
+    /// `-shotClock 22:00` freezes the scoreboard clock at that time today (screenshots/video only).
+    static let clock: Date? = {
+        guard scene != nil, let s = UserDefaults.standard.string(forKey: "shotClock") else { return nil }
+        let p = s.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2 else { return nil }
+        return Calendar.current.date(bySettingHour: p[0], minute: p[1], second: 0, of: Date())
+    }()
+
     /// Settings, before any view reads them.
     static func prepare() {
         guard scene != nil else { return }
