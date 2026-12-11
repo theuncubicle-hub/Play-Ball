@@ -39,6 +39,11 @@ def step(name):
     return not ONLY or name in ONLY
 
 
+if "allapps" in ONLY:  # read-only overview of every app on the account
+    for a in call("GET", "/v1/apps", limit=50)["data"]:
+        vs = call("GET", f"/v1/apps/{a['id']}/appStoreVersions", limit=4)["data"]
+        print(a["attributes"]["name"], "|", [(v["attributes"]["versionString"], v["attributes"]["appStoreState"]) for v in vs])
+    sys.exit(0)
 app = call("GET", "/v1/apps", **{"filter[bundleId]": BUNDLE})["data"][0]
 app_id = app["id"]
 print(f"App {app_id}: {app['attributes']['name']}")
